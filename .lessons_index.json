@@ -1,0 +1,147 @@
+{
+  "01": {
+    "ep": 1,
+    "slug": "01-why-your-im-app-still-loses-messages-over",
+    "title": "IM Reliability 01: Why Your IM App Still Loses Messages Over TCP (And How to Build a 3-Stage ACK Loop)",
+    "series": "Series 01 · Reliable Messaging Engineering",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/01-why-your-im-app-still-loses-messages-over/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/01-why-your-im-app-still-loses-messages-over/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/01-why-your-im-app-still-loses-messages-over/assets/diagram-1.png",
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/01-why-your-im-app-still-loses-messages-over/assets/diagram-2.png"
+    ],
+    "devto_url": ""
+  },
+  "02": {
+    "ep": 2,
+    "slug": "02-why-retries-create-duplicate-chat-messages-and-how",
+    "title": "IM Reliability 02: Why Retries Create Duplicate Chat Messages (And How to Build End-to-End IM Idempotency)",
+    "series": "Series 01 · Reliable Messaging Engineering",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/02-why-retries-create-duplicate-chat-messages-and-how/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/02-why-retries-create-duplicate-chat-messages-and-how/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/02-why-retries-create-duplicate-chat-messages-and-how/assets/diagram-1.png"
+    ],
+    "devto_url": ""
+  },
+  "03": {
+    "ep": 3,
+    "slug": "03-why-group-chat-messages-arrive-out-of-order",
+    "title": "IM Reliability 03: Why Group Chat Messages Arrive Out of Order: Per-Conversation Monotonic `seq` and the Multi-Device Clock Trap",
+    "series": "Series 01 · Reliable Messaging Engineering",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/03-why-group-chat-messages-arrive-out-of-order/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/03-why-group-chat-messages-arrive-out-of-order/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/03-why-group-chat-messages-arrive-out-of-order/assets/diagram-1.png"
+    ],
+    "devto_url": ""
+  },
+  "04": {
+    "ep": 4,
+    "slug": "04-a-chat-client-received-message-103-where-are",
+    "title": "IM Reliability 04: A chat client received message 103. Where are 101 and 102?",
+    "series": "Series 01 · Reliable Messaging Engineering",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/04-a-chat-client-received-message-103-where-are/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/04-a-chat-client-received-message-103-where-are/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/04-a-chat-client-received-message-103-where-are/assets/diagram-1.png"
+    ],
+    "devto_url": ""
+  },
+  "05": {
+    "ep": 5,
+    "slug": "05-one-read-position-for-a-phone-and-a",
+    "title": "IM Reliability 05: One read position for a phone and a desktop",
+    "series": "Series 01 · Reliable Messaging Engineering",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/05-one-read-position-for-a-phone-and-a/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/05-one-read-position-for-a-phone-and-a/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/05-one-read-position-for-a-phone-and-a/assets/diagram-1.png"
+    ],
+    "devto_url": ""
+  },
+  "06": {
+    "ep": 6,
+    "slug": "06-where-does-a-chat-message-become-readable",
+    "title": "IM Reliability 06: Where does a chat message become readable?",
+    "series": "Series 02 · End-to-End Encryption (E2EE) in Production",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/06-where-does-a-chat-message-become-readable/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/06-where-does-a-chat-message-become-readable/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/06-where-does-a-chat-message-become-readable/assets/diagram-1.png"
+    ],
+    "devto_url": ""
+  },
+  "07": {
+    "ep": 7,
+    "slug": "07-two-conversations-with-the-same-person-need-different",
+    "title": "IM Reliability 07: Two conversations with the same person need different histories",
+    "series": "Series 02 · End-to-End Encryption (E2EE) in Production",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/07-two-conversations-with-the-same-person-need-different/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/07-two-conversations-with-the-same-person-need-different/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/07-two-conversations-with-the-same-person-need-different/assets/diagram-1.png"
+    ],
+    "devto_url": "https://dev.to/astroim/im-reliability-07-two-conversations-with-the-same-person-need-different-histories-32m7"
+  },
+  "08": {
+    "ep": 8,
+    "slug": "08-when-android-can-read-its-own-ciphertext-but",
+    "title": "IM Reliability 08: When Android can read its own ciphertext but iOS cannot",
+    "series": "Series 02 · End-to-End Encryption (E2EE) in Production",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/08-when-android-can-read-its-own-ciphertext-but/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/08-when-android-can-read-its-own-ciphertext-but/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/08-when-android-can-read-its-own-ciphertext-but/assets/diagram-1.png"
+    ],
+    "devto_url": "https://dev.to/astroim/im-reliability-08-when-android-can-read-its-own-ciphertext-but-ios-cannot-30ee"
+  },
+  "09": {
+    "ep": 9,
+    "slug": "09-resuming-an-encrypted-video-at-the-right-byte",
+    "title": "IM Reliability 09: Resuming an encrypted video at the right byte",
+    "series": "Series 02 · End-to-End Encryption (E2EE) in Production",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/09-resuming-an-encrypted-video-at-the-right-byte/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/09-resuming-an-encrypted-video-at-the-right-byte/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/09-resuming-an-encrypted-video-at-the-right-byte/assets/diagram-1.png"
+    ],
+    "devto_url": "https://dev.to/astroim/im-reliability-09-resuming-an-encrypted-video-at-the-right-byte-5f31"
+  },
+  "10": {
+    "ep": 10,
+    "slug": "10-who-writes-the-lock-screen-preview-of-an",
+    "title": "IM Reliability 10: Who writes the lock-screen preview of an encrypted message?",
+    "series": "Series 02 · End-to-End Encryption (E2EE) in Production",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/10-who-writes-the-lock-screen-preview-of-an/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/10-who-writes-the-lock-screen-preview-of-an/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/10-who-writes-the-lock-screen-preview-of-an/assets/diagram-1.png"
+    ],
+    "devto_url": "https://dev.to/astroim/im-reliability-10-who-writes-the-lock-screen-preview-of-an-encrypted-message-50m8"
+  },
+  "11": {
+    "ep": 11,
+    "slug": "11-qr-sign-in-has-two-clients-and-one",
+    "title": "IM Reliability 11: QR sign-in has two clients and one decision",
+    "series": "Series 03 · Access Layer, QR Sign-in & Weak-Network Resilience",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/11-qr-sign-in-has-two-clients-and-one/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/11-qr-sign-in-has-two-clients-and-one/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/11-qr-sign-in-has-two-clients-and-one/assets/diagram-1.png"
+    ],
+    "devto_url": "https://dev.to/astroim/im-reliability-11-qr-sign-in-has-two-clients-and-one-decision-46bj"
+  },
+  "12": {
+    "ep": 12,
+    "slug": "12-a-heartbeat-that-can-tell-when-a-mobile",
+    "title": "IM Reliability 12: A heartbeat that can tell when a mobile chat session has gone quiet",
+    "series": "Series 03 · Access Layer, QR Sign-in & Weak-Network Resilience",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/12-a-heartbeat-that-can-tell-when-a-mobile/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/12-a-heartbeat-that-can-tell-when-a-mobile/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/12-a-heartbeat-that-can-tell-when-a-mobile/assets/diagram-1.png"
+    ],
+    "devto_url": "https://dev.to/astroim/im-reliability-12-a-heartbeat-that-can-tell-when-a-mobile-chat-session-has-gone-quiet-3358"
+  }
+}
