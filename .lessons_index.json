@@ -155,5 +155,17 @@
       "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/13-which-address-should-a-chat-gateway-use-behind/assets/diagram-1.png"
     ],
     "devto_url": ""
+  },
+  "14": {
+    "ep": 14,
+    "slug": "14-reconnecting-on-a-train-takes-more-than-a",
+    "title": "IM Reliability 14: Reconnecting on a train takes more than a new socket",
+    "series": "Series 03 · Access Layer, QR Sign-in & Weak-Network Resilience",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/14-reconnecting-on-a-train-takes-more-than-a/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/14-reconnecting-on-a-train-takes-more-than-a/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/14-reconnecting-on-a-train-takes-more-than-a/assets/diagram-1.png"
+    ],
+    "devto_url": ""
   }
 }

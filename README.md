@@ -36,6 +36,7 @@ Production-grade Instant Messaging (IM) engineering deep-dives — covering reli
 | 11 | [IM Reliability 11: QR sign-in has two clients and one decision](./lessons/11-qr-sign-in-has-two-clients-and-one/README.md) | 1 | [Read](https://dev.to/astroim/im-reliability-11-qr-sign-in-has-two-clients-and-one-decision-46bj) |
 | 12 | [IM Reliability 12: A heartbeat that can tell when a mobile chat session has gone quiet](./lessons/12-a-heartbeat-that-can-tell-when-a-mobile/README.md) | 1 | [Read](https://dev.to/astroim/im-reliability-12-a-heartbeat-that-can-tell-when-a-mobile-chat-session-has-gone-quiet-3358) |
 | 13 | [IM Reliability 13: Which address should a chat gateway use behind a proxy?](./lessons/13-which-address-should-a-chat-gateway-use-behind/README.md) | 1 | — |
+| 14 | [IM Reliability 14: Reconnecting on a train takes more than a new socket](./lessons/14-reconnecting-on-a-train-takes-more-than-a/README.md) | 1 | — |
 
 ---
 
