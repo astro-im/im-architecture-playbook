@@ -1,31 +1,33 @@
-# Ten checks for a chat message that never arrived
+# IM 生产运维排障手册：一线高频事故的 10 个定位套路
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Ten checks for a chat message that never arrived](./assets/cover-16x9.jpg)
+![IM 生产运维排障手册：一线高频事故的 10 个定位套路](./assets/cover-16x9.jpg)
 
-"Nobody can send" is a reasonable description from someone staring at a spinning message. The on-call engineer needs a narrower claim to test. Start with one failed operation, its time window and an anonymous request ID. Pick a successful comparison if one is available. A single device that still fails after reconnecting and a whole gateway that rejects new sessions point to different next steps.
+**TL;DR** 先按影响面区分接入与业务，再找样本从哪一步失去证据，最后用设备侧收发和持久状态验收恢复。
 
-![Scoping a chat incident, tracing one message and aligning evidence](./assets/diagram-1.png)
+![从接入到返回的十项排查及证据位置](./assets/diagram-1.png)
 
-## Four checks at the edge
+## 把现象映射到可反驳的判断
 
-First, identify the affected population. Group reports by client version, entry node, device and operation. Second, find the disconnect reason observed at that entry point. Third, check whether the replacement session finished authentication. Fourth, verify that the connection is still usable and belongs to the expected session. A TCP port accepting connections tells you little about the last two checks.
+同一账号重新认证后仍失败，但另一个会话能发，优先比较失败方法的路由及请求结果。若出现空路由环，核实该方法的实例是否完成注册；若后端返回业务拒绝，保留原码并看调用方是否收到了对应的提示。
 
-Keep the same sample as you cross into the service. A success from another device can narrow the scope, but it cannot establish what happened to this request.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 接入 | 核对断开原因与会话就绪 | 只有端口连通不能说明业务可用 |
+| 业务 | 比较方法注册、队列、写入及下行 | 收到 ACK 不足以证明对端可见 |
+| 闭环 | 错误正确返回且用户能补历史 | 恢复状态页不是最终确认 |
 
-## Four checks on the business path
+## 如何在测试环境复核
 
-Fifth, inspect registration for the requested module and method. If the gateway can reach one method and finds no instances for another, compare the two registration sets. Sixth, follow the work into the queue. An enqueued request still needs a worker to start processing it. Seventh, find either the completed write or the explicit transition into pending persistence. Preserve that distinction in the incident record. Eighth, verify the downstream destination and look for receipt on that device.
+1. 选同一入口的两个不同业务方法发测试请求。一个正常、一个失败，可以先缩小到方法注册或业务依赖，随后核对两者的实例集合。
+2. 对一条已确认写入的合成消息分别验实时收件和重开历史。一项失败时保留另一项成功的证据，避免把持久化和下行一并报成故障。
 
-These checks turn a vague report into a specific handoff that needs investigation. For example, a durable message addressed to the right conversation can still be missing from a live recipient's view. Keep the successful write as evidence while investigating dispatch.
+## 可继续讨论的问题
 
-## Two checks that finish the incident
-
-Ninth, follow any error back to the original caller. Preserve its business error code so the client response can be checked against the decision that produced it. Tenth, reopen the conversation or use a second device to read history. A successful live send after a restart leaves the offline interval untested.
-
-For a rehearsal, compare two methods behind one entry node, then send a marked test message while the recipient is offline. Record which method failed, which message reached storage and whether the returning recipient recovered it. Close the affected window with those user-visible outcomes in hand.
+- 同一个消息 ID 在客户端和服务端如何对应？
+- 受影响用户说「恢复了」，哪些证据最适合复盘对账？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

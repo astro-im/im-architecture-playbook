@@ -1,33 +1,32 @@
-# Who frees the group name in a Flutter FFI snapshot?
+# Flutter 读到 C++ 会话快照，字符串该由谁释放？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Who frees the group name in a Flutter FFI snapshot?](./assets/cover-16x9.jpg)
+![Flutter 读到 C++ 会话快照，字符串该由谁释放？](./assets/cover-16x9.jpg)
 
-Reopen a chat app offline and the first screen shows a group ID. The name appears only after a new message arrives. The local database already held the name, but the original callback delivered just an ID, unread count and time. A subscription to future changes cannot reconstruct fields that it has never delivered. The first screen needs a query, and the binding needs to know how long the result will live.
+**TL;DR**　页指针是结果的所有权单位。im_sdk_list_conversation_snapshots_async 返回的非空页，在绑定复制字段后由 im_sdk_free_conversation_snapshot_page 一次释放；独立错误缓冲另行释放。
 
-**TL;DR** Treat the native page as a single allocation from the binding's perspective. Copy all required Dart values before calling the matching page deallocator.
+## 先写出三种返回形状
 
-## Make the page the ownership unit
+正常非空页，复制每行及可空摘要；有效空库，拿到 count 为零的非空页，仍需释放；未开库、取消或销毁导致失败时，页为空，按实际返回值处理错误缓冲。区分空与失败，才不会把一次查询异常误画成“你还没有会话”。
 
-AstroIM's native SDK exposes `im_sdk_list_conversation_snapshots_async` for reading the current user's local store. Each row can carry a name, conversation type, pinned status, unread count and an optional preview. One page supplies enough information to render the initial list without a network lookup for every group.
+![跨语言快照的所有权](./assets/diagram-1.png)
 
-The native layer allocates the page so it survives asynchronous dispatch. In the callback, the Dart binding copies the IDs, names and other values it will use into Dart objects. Once copying is complete, it calls `im_sdk_free_conversation_snapshot_page` exactly once for that page. The rows and their nested strings share its lifetime. Holding a native string pointer until the next frame would outlive the allocation. A separately returned error buffer uses its own release function.
+嵌套字符串随快照页一起释放，页面只保留 Dart 值，独立错误缓冲另行处理。
 
-![Ownership of a native snapshot page and its nested strings](./assets/diagram-1.png)
+## 值跨出绑定，指针停在绑定
 
-## Three results deserve three checks
+复制群名、会话 ID 和摘要至 Dart 对象后再释放页。把原生字符串指针留给帧回调，会越过所有权期限。即使页面销毁或账号世代不符而丢弃结果，仍需走同一释放分支；读取嵌套字段期间也不能提前释放父页。
 
-| Result | What the binding owns | Screen behavior |
-| --- | --- | --- |
-| Populated page | Copy values and release the page once | Render the snapshot, respecting newer changes |
-| Open but empty store | Release the valid, zero-row page | Show the empty state |
-| Failed or cancelled query | No page on this failure path. Release any independent error buffer | Handle the failure or cancellation |
+## 回归要覆盖调度顺序
 
-One subtle case is a perfectly valid page that is no longer useful. The user might have switched accounts before it arrived. Discarding its contents for display still requires releasing the allocation. An update for the same account can also arrive before the initial snapshot. Check versions before allowing the older row to replace the newer one.
+在离线环境写入带名称会话，重建客户端、不发送新事件，首次查询应直接返回名称。另加查询未完成即换号、增量先于快照到达、请求后销毁三种情况，分别核对账号、版本合并和释放。内存检查与真机首屏观察提供的是不同证据。
 
-For a regression, seed a named group, recreate the client offline and issue the query without delivering any new message. Also destroy the client or switch accounts during an outstanding request. Local FFI verification covered the native boundary. A phone cold start remains a separate check that the correct name actually reaches the first screen.
+## 可以继续讨论的问题
+
+- 异步回调里的字符串能否保留到下一帧？
+- 空库返回非空页有什么好处？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

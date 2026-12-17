@@ -1,27 +1,30 @@
-# What a muted group actually does to an offline push
+# 群已免打扰，什么情况下仍要记未读、保留提及或响铃？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What a muted group actually does to an offline push](./assets/cover-16x9.jpg)
+![群已免打扰，什么情况下仍要记未读、保留提及或响铃？](./assets/cover-16x9.jpg)
 
-An engineer gets a bug report from a muted group. The conversation badge went up, a mention appeared, and the phone made a sound. Which assertion failed? Those observations come from different parts of a chat system. The most precise evidence about AstroIM's offline push policy comes from a test that never needs to make a phone ring.
+**TL;DR**　同一个收件人的两类输入，预期副作用不同。普通文本命中免打扰就停止；提及类型跳过普通免打扰查询，并在有设备时写本地推送记录。至于接收名单、会话未读或手机声音，要去各自的入口查。
 
-## Read the side effects in the test
+## 断言看副作用
 
-In `PushServiceImplDisturbTest`, an ordinary text message targets a recipient whose conversation is muted. The push service returns `CONVERSATION_DISTURBED`. The test also checks two calls that should never happen on this branch. Nobody looks up a device token and nobody creates a push record. Recording both absences matters because a service could return the expected status after accidentally scheduling some work.
+普通文本用例先让会话服务返回“免打扰”。返回值含 CONVERSATION_DISTURBED，测试同时检查设备查询和创建推送记录都没有被调用。第二个用例输入 AT_MESSAGE，让仓库返回一条模拟设备登记；断言不调用普通免打扰查询、调用创建推送记录。这里传入的接收者已确定，无法推断未被提及的其他成员也会收到推送。
 
-For the mention case, the input is an `AT_MESSAGE` for a recipient who has already been selected. The fixture supplies a device registration. The service skips the ordinary conversation mute lookup and writes a local push record. This test would still pass if a separate component chose the wrong group members. It would also pass if a later provider call failed. The tested decision is whether this recipient's event proceeds to push preparation.
+![普通离线消息与提及消息的免打扰判断](./assets/diagram-1.png)
 
-![Offline push preparation for ordinary messages and mentions in a muted group](./assets/diagram-1.png)
+## 还要区分查询失败
 
-A third case makes the mute lookup fail. The policy continues toward device lookup. The fixture leaves that second operation unfinished and checks that the caller promptly receives an incomplete asynchronous result. That observation distinguishes a dependency error from a user's explicit mute setting. It also avoids making any claim about what the eventual device query will return.
+测试还覆盖免打扰查询异常的情形：用保持未完成的设备查询表示后续工作，确认调用线程及时返回一个尚未完成的异步结果。此时策略选择继续尝试，最终设备查询和展示可能有不同结果。把这条路径也记成“用户主动开启免打扰”，排障会找错方向。
 
-## Translate the report into device checks
+## 从单测转到两台手机
 
-Use two members of a test group, Alice and Ben. Send an ordinary message, then a message that mentions only Alice. Ask each member to inspect the conversation unread count and their own mention list. Record the push service's decision for each intended recipient and, if a vendor request was made, its receipt. Then check the notification tray and repeat with the phone in silent mode, observing the banner and sound separately. Notification permissions and channel settings also affect what the phone does.
+在静音群中给甲发普通文字，再单独提及甲。让甲、乙分别检查会话未读、自己的提及列表与系统栏，最后切一次系统静音，只比较设备声音。普通会话未读与提及记录需从各自接口读取，通用推送路径的本地 SUCCESS 无法替代真实渠道回执。
 
-The unit tests cover the offline policy and the mention exception. A local success record alone cannot settle a report about cross-device unread counts or audible alerts. For the original bug report, the next evidence to collect depends on which observation the user expected to change when they muted the group.
+**适合接着讨论的问题**
+
+1. 群免打扰要管未读、提及还是提醒声音？
+2. 如何单测普通消息和提及的推送差异？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,27 +1,33 @@
-# The customer renewed. Which license is the installation using?
+# 私有化软件怎么把交付做成流水线？订阅、License、发行版与客户链路管理架构
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The customer renewed. Which license is the installation using?](./assets/cover-16x9.jpg)
+![私有化软件怎么把交付做成流水线？订阅、License、发行版与客户链路管理架构](./assets/cover-16x9.jpg)
 
-A customer renews a self-hosted messaging subscription on Monday. On Tuesday the installed software still reports expiry. The payment receipt can settle whether the order went through. It cannot tell support what license the running process has loaded. A delivery system becomes easier to operate when support can follow an order all the way to the state the customer sees.
+**TL;DR**　用订单、订阅、许可、发行版四种对象重建问题时间线。
 
-## Reconstruct one renewal
+## 让订阅、许可证和部署版本能互相对账
 
-Start with the order reference and the subscription it created or updated. The subscription has a term and line items describing the purchased rights. Find the associated license, what it grants and how it was activated. The release identifies the program delivered to the site. Keep references and timestamps for each record so a second notification about the same payment can be reconciled against the original order.
+订单驱动订阅创建或更新，订阅明细描述所购权益，许可与激活记录描述授予以及使用状态。发行版本则跟随制品交付。实际排查要保留对象之间的引用与各自的更新时间，单个“已完成”字段不足以解释到期告警。
 
-Consider two customers on the same release. One has received a replacement license and verified it locally. The other has a renewed subscription in the ordering system and the previous license on site. They may have identical binaries and different expiry dates. A delivery record that stores just a package name and a “complete” flag collapses two very different support cases into one.
+![订阅许可与发行交付](./assets/diagram-1.png)
 
-![Tracing a subscription, delivered license and installed release through handover](./assets/diagram-1.png)
+## 复现两种容易混淆的交付故障
 
-An online activation may leave a corresponding activation event. An offline handover needs a receipt identifying the delivered license version and the result of local verification. Record the installed release independently. This makes it possible to upgrade a binary while leaving the purchased features alone, or to extend a term while the existing release continues running.
+先以续期但未换包为例检查许可期限，再以升级程序但不改变权益为例检查现场版本。前一例可能只更新授权交付物，后一例可能只更换发行制品。针对离线交付，还要保留现场核验回执。接入失败时再查链路设计中的邀请码绑定、有效端点和现场重定向，核对客户端是否始终使用指定网关。续期、升级、入口迁移可以独立发生。
 
-## Check the path to the customer's gateway
+| 验证动作 | 观察结果 |
+|---|---|
+| 保持发行版不变，续订测试客户的许可。 | 核对订单、订阅期和现场许可的到期时间，定位哪项尚未同步。 |
+| 保持许可不变，给测试邀请码切换接入端点。 | 重新获取导航并验证后续跳转的入口，许可条款应保持原值。 |
 
-A valid license also leaves open a different question. Can a client reach the right deployment? The connection design associates an invitation code with a set of entry endpoints. The client obtains navigation information, connects to a gateway and reaches the service through it. Inspect the initial navigation result and subsequent redirects. Either can point a client away from the intended gateway. Verify that path at the actual installation.
+技术依据见《订阅与许可证模块关系》《链路管理架构设计》。
 
-Two controlled changes make a good handover exercise. First keep the release fixed, renew a test subscription and compare the order, subscription end date and locally verified license. Note the first place where old information remains. Then keep the license fixed and change the endpoint associated with a test invitation. Resolve the invitation again and follow the next redirect. An operator can now distinguish a stale license from an unreachable service without interpreting a successful payment as proof that either path is healthy.
+## 可继续讨论的问题
+
+- 为什么订阅生效时间和现场激活时间可能不同？
+- 只续订、不升级程序时应保留哪些交付证据？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

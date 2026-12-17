@@ -1,27 +1,33 @@
-# Rolling back one messaging service when its health check is green
+# 私有化 IM 只升级消息进程，失败后怎么退回？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Rolling back one messaging service when its health check is green](./assets/cover-16x9.jpg)
+![私有化 IM 只升级消息进程，失败后怎么退回？](./assets/cover-16x9.jpg)
 
-The new message service starts and its process probe turns green. Two test accounts can sign in, yet a message sent from one never reaches the other. Someone suggests rolling back. Before replacing the running file, ask a more specific question. Which artifact worked with the data, configuration and peer services that exist right now?
+**TL;DR**　单服务回退的证据是备份制品、实际加载版本与业务恢复结果。
 
-## Identify the component you can restore
+## 回退前先划定可恢复的对象
 
-The deployment guide describes a timestamped backup for the im-message module. Its procedure restores the previous JAR and restarts that service. Before an upgrade, record the fingerprint of the running artifact, the effective configuration version and the versions of services it communicates with. If two JARs share the same filename, the fingerprint lets an operator identify the intended backup and verify what the restarted process actually loaded.
+交付手册示例恢复的是 im-message 的旧 JAR 并重启该服务。配置、共享存储、消息格式都未随着这一步倒退。记录制品指纹、已生效配置版本、依赖服务版本与数据库变更范围，可以先判断回退是否有机会在当前环境运行。
 
-The shared database keeps writes made since the change. Other services keep their running protocol versions. Check whether the previous message reader understands records written during the upgrade window. For example, create a marked message on the new build in an isolated exercise and try reading it with the intended recovery build. If the reader cannot interpret the new representation, a successful restart will leave a gap in history. Configuration recovery, data restoration and repairing a gap in message delivery each require their own decision.
+![消息进程单独回退](./assets/diagram-1.png)
 
-![Restoring a single messaging artifact and checking compatibility with the live environment](./assets/diagram-1.png)
+## 怎样判断旧进程已重新提供服务
 
-## Use two accounts and two directions
+验收分成重启、路由可用、用户双端收发、历史可读四个观察点。若出现进程恢复而新写历史无法读取的情况，保留样例消息标识与协议版本，转查读写兼容。只有在演练实际执行后填写恢复耗时，预计时间不作为交付记录。
 
-Establish the same test flow before the change and after recovery. Send a marked message from Ada to Bo, then have Bo send a different one back. Record the message identifiers and what each client observes. Confirm the route accepts sends, the other device receives each item and both users can read their history again. Check for duplicate delivery as well as missing items. Include a message from the upgrade window alongside the new test messages.
+| 验证动作 | 观察结果 |
+|---|---|
+| 变更前记下旧制品指纹、配置版本与数据库变更。 | 目标备份能对应原运行版本，且旧进程可读当前数据。 |
+| 恢复后让两端互发样例，再分别读回历史。 | 核对线上投递、历史和是否重复，记下实际恢复耗时。 |
 
-These observations narrow down a failure. A running process with an unavailable route points to a different next check from a working route that delivers new messages but cannot read a single newer record. Preserve the affected message identifier and the reader and writer versions in the latter case.
+技术依据见《IM Server 部署脚本》的“更新失败如何回滚”。
 
-Time the recovery from the agreed starting event to the successful business check. The guide documents how to restore one process. The elapsed time and the extent of any gap come from the particular version pair, data and exercise the operator actually observed.
+## 可继续讨论的问题
+
+- 哪些数据库变化会使仅回退制品变得不可行？
+- 为什么进程已启动仍可能没有可用的消息路由？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

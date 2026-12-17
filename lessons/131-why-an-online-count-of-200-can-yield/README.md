@@ -1,27 +1,30 @@
-# Why an online count of 200 can yield a roster of 195
+# 万人大群和超大型社群，怎么实时算出“在线人数”和“在线花名册”？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why an online count of 200 can yield a roster of 195](./assets/cover-16x9.jpg)
+![万人大群和超大型社群，怎么实时算出“在线人数”和“在线花名册”？](./assets/cover-16x9.jpg)
 
-A moderator reads “200 online” and counts 195 distinct people while paging through the roster. Before looking for five missing accounts, ask when the number was read, how long paging took and what a connection represents. The header and the roster describe a population that can change between any two reads.
+**TL;DR**　社群的在线计数可直接取 Redis Set 大小，花名册还要分页扫描和成员校对。二者不构成冻结的同一时刻快照。
 
-## Count a person across their devices
+## 先确定一次上下线代表什么
 
-In AstroIM's community design, the connection layer reports the first device becoming available and the last device leaving. A user's phone and laptop contribute one online identity. Disconnect the phone while the laptop remains connected and the person should stay in the set. Each community maintains its own Redis set of online users using these user-level changes.
+用同一账号同时登录手机和电脑。第一台上线发布用户级变动，第二台上线不重复计人。一台断线时账号还在，最后一台离开才产生用户下线。社群订阅这一类变动增删集合。普通群另有按需查连接状态的设计方案，采样阈值与估算比例属于那份方案。
 
-A count can come from a five-second local cache. On a miss, the service reads the set cardinality with SCARD. Roster pages take another path. They use SSCAN on the unordered set, skip earlier entries for paging and intersect the candidates with the current community membership before returning them. If someone has just left the community, a page of ten candidates may produce nine members. As the set changes, a user may appear again on a later page.
+![在线数有 200 人，花名册为何只翻到 195？的机制示意](./assets/diagram-1.png)
 
-![User-level presence, cached set cardinality and membership-filtered roster pages](./assets/diagram-1.png)
+## 人数 200 时为什么一页可能不足十人
 
-## Decide what freshness the reader needs
+计数可命中 5 秒本机缓存，未命中读 SCARD；分页读取走 SSCAN，再与社群成员表求交。有人刚退群时，过滤后本页九人是合理结果；无序集合在翻页时变化，也可能出现重复。连接侧对账批量查询失败时跳过该批，以免把临时失联写成整个批次下线。
 
-A live sidebar can tolerate entries moving while the moderator scrolls. A report that must reproduce a count and an ordered list at a particular instant needs a snapshot with an explicit time and ordering. Repeatedly loading the live roster cannot create that guarantee. During periodic reconciliation, a failed batch lookup of actual connection state should be skipped. Treating an unavailable batch as a successful lookup with zero online users would erase valid entries.
+验证这套契约可分别记录首端上线、第二端上线、单端断开和末端断开后的计数，再对翻页结果检查跨社群成员。需要用于导出的稳定名单时，另外定义快照时点与顺序。
 
-Ordinary groups have a separate proposal. It queries member presence in batches on demand, optionally with a short cache. If sampling is enabled and the configured size threshold is met, it estimates the total by dividing the number online in the sample by the sampling fraction. That estimate has different semantics from a community set's cardinality.
+**核对依据**　群组在线人数统计方案.md / 社群在线花名册技术方案.md
 
-To exercise the community contract, bring a phone online, add a laptop for the same account, then disconnect each in turn. Allow for cache expiry when inspecting count changes. Have another person leave the community during pagination and confirm the membership filter. Document these as person-level community observations. The number of participants currently speaking in a voice room describes another population entirely.
+**适合接着讨论的问题**
+
+1. IM 在线用户为什么要聚合多个设备连接？
+2. 在线列表需要强一致、固定分页顺序吗？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

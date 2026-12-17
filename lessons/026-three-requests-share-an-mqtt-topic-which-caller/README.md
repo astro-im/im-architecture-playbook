@@ -1,29 +1,33 @@
-# Three requests share an MQTT topic. Which caller owns the next reply?
+# 同一 Topic 上并发三个请求，回包、推送和错误怎样分流？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Three requests share an MQTT topic. Which caller owns the next reply?](./assets/cover-16x9.jpg)
+![同一 Topic 上并发三个请求，回包、推送和错误怎样分流？](./assets/cover-16x9.jpg)
 
-An inbox, a profile drawer and a background refresh all request the same kind of record. Three requests go out on the same MQTT topic. The second one finishes first. A server notification arrives next, followed by a business error for the first request. A callback queue indexed only by topic will deliver believable data to the wrong screen.
+**TL;DR**　请求和回复共用业务关联号 c_id。Topic 描述业务方法，服务端跟踪号用于串日志，MQTT 包编号则服务于该次传输交换。
 
-## Register the waiting caller before writing
+## 构造一次乱序成功和一次业务错误
 
-The topic describes a route or operation. The application correlation field, `c_id` in this protocol, identifies an individual invocation of that operation. The JS send coordinator gives each request a distinct value and registers the callback before handing bytes to the transport. That ordering matters even in tests. A local test transport can deliver a reply from inside the write call, before the sending function returns.
+向同一 Topic 连续提交甲、乙、丙，登记三份请求回调。按“乙成功、独立推送、甲业务错误、丙成功”交付。依次记录待完成的关联号集合，它应从三个降至两个，推送之后仍是两个，再依序降到零。
 
-Keep that application identifier separate from an MQTT Packet Identifier, which belongs to a transport exchange, and from a tracing field used to follow server-side work. Each is useful in an incident. Only the business correlation value ties the result to the pending application call under this protocol.
+错误响应的 Topic 追加 error 段，正文按约定错误类型解释；它依然保留原请求 c_id。给主动推送单独统计事件触发次数。最后推进原定时器，确认已结算请求没有因迟到的计时回调再次完成。
 
-![Correlated replies, pushed events and business errors on one topic family](./assets/diagram-1.png)
+![请求回调为什么应该按 c_id 配对，而不能按 Topic 排队的原理图](./assets/diagram-1.png)
 
-## Watch the set of pending calls change
+## 对照用例与期望结果
 
-Give the calls synthetic identifiers A, B and C. First deliver B's successful reply. Its callback receives the decoded result, leaving A and C pending. Next inject a normal server-initiated notification. It goes to the event listener. The pending set remains A and C, even if a screen happens to be interested in both the notification and the outstanding query.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 回复乙先到 | 乙的关联 ID 与已登记回调匹配 | 完成乙，甲丙继续等待 |
+| 主动推送随后到 | 消息类别为通知，进入事件处理路径 | 待完成请求数量不因通知减少 |
+| 甲收到业务错误 | 错误类别匹配失败分支，并按甲的关联 ID 查找 | 结束甲的失败回调，丙仍独立完成 |
 
-Now return the business error for A. This protocol identifies the error variant with a topic suffix and uses the error schema for the body. The response still carries A's correlation value, which selects A's failure callback. Finally deliver C's success. The pending registry should now be empty and the independent event listener should have run exactly once.
+## 可承接的讨论
 
-## Keep testing after the registry empties
-
-Advance the clock past the original deadlines and verify the completed calls stay settled. Let one call time out in a second run, then deliver its reply after cleanup. Record how the late response is classified and check for any new callback invocation. Repeat across an account change if the registry is session-scoped. A useful trace shows the event kind, correlation value when applicable, pending count and destination callback. Arrival order can then vary without changing the result each caller sees.
+- 相同 Topic 的并发请求该怎样做乱序回包测试？
+- 主动推送能否提前完成一个等待中的请求？
+- 哪些回调资源应在超时或连接关闭时清除？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,27 +1,37 @@
-# Why a read receipt can disappear after a recall
+# 消息已撤回，刷新后为什么连已读双勾也消失？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why a read receipt can disappear after a recall](./assets/cover-16x9.jpg)
+![消息已撤回，刷新后为什么连已读双勾也消失？](./assets/cover-16x9.jpg)
 
-In a two-account web test, a sender recalled a message the recipient had already read. The original text disappeared as expected. Then the sender refreshed. The recall placeholder was still there, but the double check mark was gone. A tester watching the live exchange would have missed the failure entirely.
+**TL;DR** 撤回位和读回执独立合并。Web 双账号测试覆盖了实时撤回、刷新与状态继续存在，原生回放与 Web 的验证证据需分别报告。
 
-![Following a read receipt and a recalled message through a fresh storage read](./assets/diagram-1.png)
+![消息可见状态、读回执和本地重开投影](./assets/diagram-1.png)
 
-## What the two marks tell the sender
+## 关键路径与边界
 
-A read receipt provides evidence that the peer acknowledged reading through a position in the conversation. Recall changes which content should be visible at the original message ID. Recalling a message cannot undo someone's earlier reading of it. Storing both facts in a single status value makes it easy for the later write to erase the earlier evidence. The symptom appears when the client rebuilds the view from storage.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 已读 | 从消息的原始回执证据合并 | 只有撤回标记时不能反推已读 |
+| 撤回 | 用原消息标识保留一条占位 | 不写第二条撤回气泡 |
+| 刷新 | 重新读取持久状态而非延用内存 UI | 实时界面正确不足以证明冷读正确 |
 
-Merge the recall marker and the effective receipt independently. Rendering the recalled content should yield one placeholder at the original position. If the client already has valid read evidence, it can display that alongside the placeholder. For a legacy cached message, an intact recall protocol marker can restore the recalled presentation. If the receipt evidence has been lost, the client has no basis for manufacturing a read mark from that marker alone.
+试验要记清是谁刷新。单聊由发送方刷新，检查原消息 ID 同时有 recalled 和有效 status；群聊由接收方刷新，检查同一 ID 仍归属该成员的群会话。修复前，内存回放读到旧正文，群聊双账号刷新则是目标行缺失，两种观测各自定位不同的读取问题。
 
-## Write down which account refreshes
+## 可复查的验收用例
 
-In a direct conversation, have Alice send a test message and let Bob read it. Check that the receipt reaches Alice before she recalls the message. Refresh Alice's client, find the original server ID, and check both the recalled flag and the surviving read status. Recording that precondition distinguishes a lost receipt from a receipt that never arrived.
+1. **Web 双账号**。发送、已读、撤回后让发送方刷新。预期同一消息 ID 保留撤回提示与之前有效的已读回执。
+2. **原生回放边界**。在许可测试环境对同一组离线样本做单聊和群聊回放。预期分别记录会话归属、回执与撤回投影，未测真机的项独立呈现。
 
-The group check has a different observer. Refresh the recipient and find the original ID in that member's group conversation. There should be one placeholder with no old body. A missing target row in a group test and an old body resurfacing in an in-memory replay point to different defects. Counting placeholders alone would hide which read path failed.
+Web 记录连接真实 IM 的双账号验收。Native 本轮是回放和代码核对，不能称已全端验证。
 
-The web record covers two accounts connected to a live IM service, including a fresh read after recall. Native work in this round used replay and code inspection for direct-chat state and group conversation assignment. Flutter presentation and physical-device behavior require their own evidence. Document the account, message ID, chat type and read path with the result so a passing web check keeps its proper scope.
+实现依据：2026-11-19-message-recall-receipt.md:38。
+
+## 可继续讨论的问题
+
+- 重复撤回推送后，已读状态会不会反复变化？
+- 已缺失的回执如何与后来可能获得的权威记录合并？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

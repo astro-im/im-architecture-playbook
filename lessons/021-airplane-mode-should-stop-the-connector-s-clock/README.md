@@ -1,29 +1,33 @@
-# Airplane mode should stop the connector's clock
+# 手机断网还疯狂重试耗电？IM SDK “系统网络门禁”与连接状态机设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Airplane mode should stop the connector's clock](./assets/cover-16x9.jpg)
+![手机断网还疯狂重试耗电？IM SDK “系统网络门禁”与连接状态机设计](./assets/cover-16x9.jpg)
 
-Turn on airplane mode while a messaging app is backing off. Some apps keep trying to dial and spend a minute reporting the service unavailable. Others stop trying but leave the old retry timer asleep after Wi-Fi returns. Both cases can produce a credible “reconnecting” label. The lower-level connector's call count reveals what the device is actually doing.
+**TL;DR**　JS 宿主先调用 setSystemNetworkAvailable(true) 打开门禁，再按需要调用 ensureConnection。前一步只改变拨号许可；原会话是否可恢复仍由连接状态决定。
 
-## Close the gate when the host reports no network
+## 把系统事件与连接动作分开记账
 
-The host observes platform network changes and passes availability to the SDK. When no interface is available, the connection coordinator can pause pending retry work and enter a waiting state. Keep the session's intent and target so recovery is possible. At the same time, preserve any explicit decision to log out, disconnect or honor a server-forced session end. An interface change should never create a new authentication intent.
+把底层连接调用改为可计数的观察点。宿主报告无网后，推进已排重连的时钟，拨号计数应保持不变，同时观察正在等待的导航退避是否退出。此时直接 connect 与调用 ensureConnection 的对外结果有区别，后者在普通无网场景以 failed 结果完成。
 
-To verify the pause, instrument the connector, begin a retry and then report the network unavailable. Advance a test clock beyond the original retry deadline. Check whether scheduled delays wake and whether any call crosses into the connector. The JS path can settle an ordinary offline `ensureConnection` request with a failed result. Inspect that result separately from whether the SDK performed a dial.
+恢复时先只报告 true，确认这一个调用没有独立发起拨号，再模拟宿主调用 ensureConnection。把被踢、主动断开、未登录等状态分开测，防止一个系统网络变化事件绕过已有会话约束。设备确实有 Wi-Fi 仍可能无法到达接入服务。
 
-![Host network availability gates actual SDK connection attempts](./assets/diagram-1.png)
+![系统网络刚恢复，SDK 为什么还没有拨号的原理图](./assets/diagram-1.png)
 
-## Open the gate, then check the session
+## 对照用例与期望结果
 
-The JS integration has two host actions on recovery. First, `setSystemNetworkAvailable(true)` permits work again. Then the host calls `ensureConnection` when the current session should be checked. Run the first action alone and verify the dial count stays level. Add the second, and observe whether it joins existing work, checks an existing connection or starts a permitted connection attempt.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 飞行模式持续 | 平台无网络，连接器调用数保持不变 | 验证等待分支实际暂停拨号 |
+| 恢复系统网络 | 入一条恢复事件，协调后开始一次有效尝试 | 检查唤醒和建连合并 |
+| 接入服务暂不可用 | 系统在线，握手或后续状态仍失败 | 交普通连接失败与退避处理 |
 
-## Wi-Fi is one observation along the path
+## 可承接的讨论
 
-Use three device states to exercise the policy. Hold airplane mode long enough to cross several would-be retry deadlines. Restore connectivity on a route where the service is available and follow the handshake through to session readiness. Finally, join a working local network while the test service is unavailable. In the third case the gate is open, so ordinary connection failure classification and backoff still apply.
-
-A trace with host event, gate transition, dial and handshake result gives each state an observable consequence. Recheck the ordering on real devices after suspension or power saving, where OS notifications and timers can arrive later than a deterministic test implies.
+- 系统状态为在线时，哪一条观测能证明服务可达？
+- 弱网重连日志怎样区分等待系统网络与握手失败？
+- 多个恢复信号同时到来时，如何确认只触发一次拨号？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

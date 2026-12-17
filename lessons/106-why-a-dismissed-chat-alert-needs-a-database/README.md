@@ -1,25 +1,30 @@
-# Why a dismissed chat alert needs a database row
+# App 退到后台怎么不漏消息？移动端后台本地通知与离线推送的防重配合
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why a dismissed chat alert needs a database row](./assets/cover-16x9.jpg)
+![App 退到后台怎么不漏消息？移动端后台本地通知与离线推送的防重配合](./assets/cover-16x9.jpg)
 
-A phone receives a group message in the background. Its owner swipes the alert away. A delayed copy of the same message arrives and the phone buzzes again. Clearing the notification tray did exactly what the user asked. The bug is that the application used the tray as its memory of which messages it had announced.
+**TL;DR**　只处理归属本地的实时入站，在调用系统通知接口之前，通过 SQLite 的唯一约束认领一次。这个顺序可以挡住重放，也留下认领后崩溃、最终未展示的窗口。
 
-## Choose which path can display an alert
+## 先找对事件，再查展示条件
 
-A chat connection can survive a switch to the background. In the local-display build, Flutter listens for a live chat message from the bundled SDK through the native bridge. A general page-change signal would also fire for unrelated updates, including changes to contacts. Once the bridge identifies a live message, the client checks whether it is in the background, whether the current user sent the message, and whether the conversation is muted. An unknown display owner suppresses the local alert.
+页面的“消息有变化”信号也会被联系人更新触发。Flutter 使用随包 SDK 的聊天消息监听及原生桥接入实时事件，再判断前后台、发送方、免打扰和展示归属。现阶段归属由构建配置决定，归属未知时抑制本地展示。用“哪个回调先到”选展示方，会把网络时序带进用户可见结果。
 
-![How a live message qualifies for a local alert and claims its display slot](./assets/diagram-1.png)
+![本地实时入站到系统通知栏的认领顺序](./assets/diagram-1.png)
 
-For an eligible event, the client first inserts a claim under a SQLite unique constraint. The key includes the environment, application, account, conversation and message. Suppose two accounts on a shared phone both receive message 17 in conversation 4. Each account should get its own decision. Two callbacks for the same account and the same event compete for one row. Only the successful claimant asks the operating system to post the notification.
+## 四个动作看出两类失败
 
-## A claim has a cost
+用测试账号后台接收一条模拟入站消息，重放相同事件，划走通知，再重放一次。分别记录认领命中次数和实际展示次数。另换一个账号重放相同会话号、消息号，检查账号隔离。清通知栏不会删除认领记录，认领成功也不能证明系统授权有效或展示成功。
 
-Keep that row after dismissal. It should survive a restart too. There is a price for taking the claim before calling the system API. If the app crashes between those operations, a replay finds the row and the user can miss the alert. Notification permission can also prevent display. A count of inserted rows therefore measures successful claims. It takes a separate observation to count visible alerts.
+## 实机证据覆盖到哪
 
-A OnePlus 6T test covered duplicate simulated, already-decrypted arrivals and a tap back to the test conversation. To repeat the check, deliver the event twice, dismiss the alert and replay it once more. Switch accounts and repeat with the same conversation and message numbers. Record both the claim and what appeared in the tray. Native bridge fixtures also exercised encrypted and decoded input shapes. Real encrypted delivery and a locked iPhone still need end-to-end checks. If visible Apple push notifications are enabled later, assign the display owner before sending. A local SQLite row cannot recall a banner the operating system has already displayed.
+OnePlus 6T 隔离包验证了模拟已解密入站的防重与点击回到测试会话。原生桥夹具另外检查了原始加密类型和已解码格式。iPhone 锁屏、真实加密收发全链和 APNs 发送重试需要各自的证据；本地去重账无法阻止厂商已接管的可见通知。
+
+**适合接着讨论的问题**
+
+1. 客户端本地提醒和厂商推送竞争时，由谁去重？
+2. 如何区分消息漏拉、推送漏发和系统未展示？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

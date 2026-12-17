@@ -1,27 +1,37 @@
-# Where should an RPC reply go after a new replica joins?
+# 同一方法有多个副本，服务如何注册，回包如何找到原调用者？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Where should an RPC reply go after a new replica joins?](./assets/cover-16x9.jpg)
+![同一方法有多个副本，服务如何注册，回包如何找到原调用者？](./assets/cover-16x9.jpg)
 
-Caller A sends a request to a service and waits. While the handler is working, a second replica joins the cluster. The next request might land on that new replica. The result already being computed still belongs to A. A routing table can identify a capable destination for a fresh call, but the table does not record who is waiting on the original one.
+**TL;DR** 服务发现为新请求选目标，replyTo 为已开始的请求保留返回位置。新增或移除实例可以影响前者，旧调用结果仍按当初的请求上下文处理。
 
-## Registration has a local and a cluster-wide scope
+![服务方法找副本与 replyTo 返回路径](./assets/diagram-1.png)
 
-Across nodes, several service instances can intentionally offer the same method. Discovery gives the caller a set of eligible replicas to select from. Within one process, allowing two different implementations to claim the same public method makes dispatch depend on which class happened to register first. Validate local registrations during startup and report the method and conflicting implementations before the service opens for calls.
+## 关键路径与边界
 
-![Method discovery for new calls and the replyTo path for an existing call](./assets/diagram-1.png)
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 进程内重复 | 启动时校验冲突的方法和实现名 | 禁止靠本地扫描顺序选赢者 |
+| 跨节点多实例 | 按方法维度登记副本，调用前选路 | 同一方法多节点提供不算本地冲突 |
+| 请求返回 | 使用请求携带的回复目标 | 后续路由变化不重写旧请求的返回目的地 |
 
-Once the caller has picked a replica, the request carries a reply destination, conventionally called `replyTo`. Preserve this reference across asynchronous handler work. Upon completion, send the result to that destination. Looking up the method again at completion would answer a different question about the current set of servers. If the waiting caller has gone away, the timeout and lifecycle rules of the original call determine its outcome. Another waiting caller does not inherit the reply.
+先做单元级验证检查同一个测试进程提供两个重名实现会启动失败。再做双实例的测试，给每条请求不同的测试标识，并在变更前后记录路由快照。核对完成结果的归属与次数，而不是只数返回包总量。
 
-## Freeze one request during a membership change
+## 可复查的验收用例
 
-Start with a local test that declares the same public method on two different handler classes. Check that registration fails before serving traffic and identifies the conflict. A separate test should successfully register replicas from different instances. Keeping these cases separate prevents an overly strict check from breaking scale-out.
+1. **同进程重复注册**。让两个测试实现声明同一公开方法并运行注册校验。预期校验在对外开放前报冲突，指出方法和实现。
+2. **扩容中释放旧请求**。暂停一条待回复请求，加入副本，然后释放原任务；另发一条新请求。预期旧结果回到自己的等待方，新请求由新路由快照决定去向。
 
-For the handoff test, pause a request inside its handler and record its identifier, caller and chosen replica. Add a second replica and confirm discovery has published the updated set. Release the paused handler and issue a new request with a different identifier. The first result should reach its original waiter once. The new request may select any eligible replica in the updated snapshot, including the original one. Count completions per waiter. Two total replies can hide one caller receiving both.
+仓库已覆盖冲突校验与回包语义。混合版本和真实跨节点变更下的整轮交互需部署方复验。
 
-Registration and reply semantics have focused regression coverage. Rolling between deployed versions adds transport, discovery timing and caller lifetimes to that interaction. Repeating the paused-request test across actual nodes covers those additional conditions.
+实现依据：RpcMethodRegisterValidatorTest.java:35。
+
+## 可继续讨论的问题
+
+- 回复目的地失效时，调用者应该看到哪一类错误？
+- 滚动升级时怎样断言一个请求只完成一次？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

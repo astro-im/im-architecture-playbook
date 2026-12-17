@@ -1,27 +1,30 @@
-# Why a platform administrator could sign in but could not list communities
+# 权限 Guard 把自己人拦在门外？复杂 IM 社群多入口鉴权踩坑复盘
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why a platform administrator could sign in but could not list communities](./assets/cover-16x9.jpg)
+![权限 Guard 把自己人拦在门外？复杂 IM 社群多入口鉴权踩坑复盘](./assets/cover-16x9.jpg)
 
-An administrator opened the management console, selected the community list and received a message that the permission rule had not been configured. The account had already passed platform authentication. Granting it a role in one community would have been a peculiar remedy for someone whose job was to discover which communities existed in the first place.
+**TL;DR**　平台服务调用和客户端入口 Actor 曾被成员权限 Guard 提前拒绝。修复把检查范围收回到登记的成员业务操作，让每个入口原有的身份与业务检查继续执行。
 
-## Follow the request to the component that understands it
+## 为什么有管理权限仍报规则缺失
 
-In AstroIM the management console calls a platform service to query communities. The member-facing client takes another route. An entry actor receives a request and dispatches it to the worker responsible for the business operation. A worker handling member governance can identify the community, the member and the requested action, then evaluate the appropriate community role.
+名单查询先从管理端进入服务调用，服务器能确认操作者的管理身份。全局安装的成员 Guard 却在请求到达服务实现之前查起成员动作清单。清单原只覆盖具体 Worker，列表入口不在其中，因此“未登记”被解释为“无权”。给操作者多授一个社群角色也解决不了这个判断位置的问题。
 
-A shared guard intercepted both routes. Its list of recognized operations described particular member workers. When the guard examined a platform list call or an entry actor before dispatch, it found no matching member operation and returned a configuration error. The legitimate request stopped before the component equipped to decide it could run. Adding more role assignments to the administrator would leave the lookup unchanged.
+![社群后台有权限，列表为何还是打不开？的机制示意](./assets/diagram-1.png)
 
-![Platform list and member worker routes through their authorization checks](./assets/diagram-1.png)
+## 怎样判断修复完整
 
-## Give every operation an identifiable owner
+在开发环境用有权账号打开平台社群列表，记录实际返回是否为列表或正常业务错误。换成普通成员，通过成员页执行受角色约束的治理动作，应继续得到相应的权限拒绝。最后核实清单内的动作仍由权限组件处理。三个观察点分别回答管理入口、成员权限和检查覆盖面的问题。
 
-The change scoped the member guard to the operations it actually owns. For other calls, control returns to normal dispatch, where the existing identity and business checks for that entry point still apply. For a registered member governance action, the worker continues to enforce its role requirement. The design depends on being able to identify an enforcement point on each route. During review, trace a request beyond the shared component and name the check that takes responsibility for it.
+服务端模块回归记录有 40 项通过。管理列表在重启载入新版本后的实测仍待完成，测试数字仅覆盖开发分支。
 
-Two accounts give a compact regression fixture. Use an authorized platform administrator to request the community list and record the actual business response. Use an ordinary community member to attempt an administrator-only governance action and record the expected permission denial. Confirm that a registered action still reaches the guard, and keep the entry point and deciding component alongside each result. That last detail distinguishes an intentional denial from a call that simply failed earlier in dispatch.
+**核对依据**　REQ-0078-社群权限Guard误拦管理端与入口Actor.md
 
-Forty server module checks passed on the development branch containing the fix. The management list still required a runtime check after restarting the affected module with the new version. A green module run and a successful list request from the restarted service answer two different release questions.
+**适合接着讨论的问题**
+
+1. 复用 Guard 时怎样兼容管理后台与产品端的角色体系？
+2. 授权回归测试如何同时覆盖误放与误拒？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

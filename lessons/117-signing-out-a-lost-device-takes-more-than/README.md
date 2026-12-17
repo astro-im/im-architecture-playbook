@@ -1,29 +1,71 @@
-# Signing out a lost device takes more than rotating a password
+# 账号被盗、Token 泄露怎么紧急止损？IM 会话吊销与全端实时踢人架构
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Signing out a lost device takes more than rotating a password](./assets/cover-16x9.jpg)
+![账号被盗、Token 泄露怎么紧急止损？IM 会话吊销与全端实时踢人架构](./assets/cover-16x9.jpg)
 
-Someone loses a tablet and removes it from their account using their phone. A successful test has three observable outcomes. The tablet can no longer read history, its open chat connection closes, and its lock screen stops receiving message previews. Each outcome belongs to a different service.
+> **TL;DR**：纯无状态 JWT 无法主动吊销，WebSocket 长连接在建连后也不会重复验签，导致“用户改完密码，盗号者照常聊天”。本文给出一套毫秒级止损架构：**`token_version` 版本号递增作废旧 JWT + 短 TTL 黑名单支持单端踢出 + Redis Pub/Sub 全集群广播强断 TCP + 解绑离线 Push Token**。
 
-## Pick the scope before invalidating credentials
+![封面](./assets/diagram-1.png)
 
-For an account-wide reset, the proposed design increments an account's `token_version` and revokes its refresh tokens. An access token carries the version in effect when it was issued. The API gateway verifies the signature, then compares that version with current account state. An older version is refused even if the token still has time left. The example uses access tokens lasting 15–30 minutes and refresh tokens scoped to individual devices.
+## 1. IM 账号被盗的两大止损盲区
 
-Removing only the tablet calls for a narrower operation. Revoke its refresh token and temporarily deny its device or token identifier for the maximum remaining access-token lifetime. This preserves the user's authorized phone session and bounds how long the denial record needs to survive. The reconnect handshake must consult the same decision as a fresh API request.
+1. **短连接盲区**：长有效期无状态 JWT（如 7 天）在改密或封号后依然可通过签名校验。
+2. **长连接盲区**：WebSocket 仅在握手时校验过 Token，只要 TCP 不断，盗号端可继续实时收发消息。
 
-![Credential revocation, socket closure and push registration cleanup](./assets/diagram-1.png)
+![账号被盗紧急止损：Token 吊销与全端实时踢人架构](./assets/diagram-2.png)
 
-## Reach connections that already exist
+## 2. 短连接止损：`token_version` + 双 Token 吊销机制
 
-A WebSocket that passed its handshake yesterday may still be carrying traffic. After recording the revocation, publish a targeted event to all gateway nodes. Each node looks up its local connections for the specified account and device, sends a sign-out notice and closes the matching sockets itself. The client can then clear stored credentials and return to the sign-in screen.
+- **Access Token (JWT)**：压缩至 15~30 分钟，Payload 携带 `uid`、`device_id`、`jti`、`ver`。
+- **Refresh Token**：持久化存储在 Redis/DB，按 `(uid, device_id)` 管理。
+- **全局吊销（改密/封禁）**：原子递增 `auth:ver:{uid}`（如 `v3 -> v4`）并清空所有 Refresh Token。API 网关校验 `jwt.ver < current_ver` 直接返回 `401`，无需维护海量 JWT 黑名单。
+- **单设备精准踢出**：不改全局版本号，删除目标设备 Refresh Token，并将 `device_id` 写入短 TTL 黑名单（`TTL = Access Token 最大有效期`，如 30 分钟）。
 
-A gateway can miss a transient broadcast. As a fallback, the design checks account versions for live sessions every two 30-second heartbeats. A device-specific revocation also needs its own denial state checked if the account version stayed unchanged. Measure the time to closure on both the ordinary and recovery paths before committing to a response-time target.
+## 3. 长连接止损：全集群广播 + 物理 Close TCP
 
-## Follow one notification all the way out
+Auth Service 完成吊销后，通过 Redis Pub/Sub（或 MQ 广播模式）向所有 WS Gateway 推送 `SESSION_KICK_OUT` 事件：
 
-Remove the tablet's push registration so new previews stop reaching it through APNs or FCM. In a test account, keep both devices online, remove the tablet, and send a benign message from a contact. Verify that the tablet loses its socket, receives no new preview and cannot refresh or reconnect. Then read history on the authorized phone. That last read catches accidental account-wide revocation in a device-only workflow.
+```json
+{
+  "event": "SESSION_KICK_OUT",
+  "uid": "u_1008699",
+  "min_valid_version": 4,
+  "target_device_ids": [],
+  "exclude_device_id": "dev_ios_a92f",
+  "reason_code": "PASSWORD_CHANGED",
+  "ts": 1733552000123
+}
+```
+
+WS 网关收到广播后的核心处理逻辑（Go）：
+
+```go
+func (gw *WSGateway) OnKickOutEvent(evt *KickOutEvent) {
+	for _, c := range gw.connManager.GetUserConns(evt.UID) {
+		if evt.ExcludeDeviceID != "" && c.DeviceID == evt.ExcludeDeviceID {
+			continue
+		}
+		if evt.MinValidVersion > 0 && c.TokenVersion >= evt.MinValidVersion {
+			continue
+		}
+		if len(evt.TargetDeviceIDs) > 0 && !slices.Contains(evt.TargetDeviceIDs, c.DeviceID) {
+			continue
+		}
+		// 1. 限时 500ms 下发踢人提示帧
+		_ = c.WriteWithTimeout(buildKickPacket(evt), 500*time.Millisecond)
+		// 2. 不等客户端响应，强制物理 Close TCP 连接
+		gw.connManager.RemoveAndClose(c)
+	}
+}
+```
+
+## 4. 生产必做的三道兜底
+
+1. **心跳周期巡检**：每 60 秒批量 Pipeline 核对在线连接的 `token_version`，防止某节点因网络抖动漏收 Pub/Sub 广播。
+2. **解绑离线推送 Token（APNs/FCM）**：踢掉设备的同时必须删除该设备的 Push Token，避免盗号端虽断连却仍能在系统锁屏通知栏偷看消息预览。
+3. **客户端清理本地凭证**：收到 `CMD_KICK_OUT` 后立即销毁内存密钥、本地 Token，阻止自动重连死循环。
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

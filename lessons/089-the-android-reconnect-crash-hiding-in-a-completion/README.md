@@ -1,31 +1,32 @@
-# The Android reconnect crash hiding in a completion callback
+# Android 重连回调把线程栈打爆了？C++ IM SDK 栈溢出事故定位与根治复盘
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The Android reconnect crash hiding in a completion callback](./assets/cover-16x9.jpg)
+![Android 重连回调把线程栈打爆了？C++ IM SDK 栈溢出事故定位与根治复盘](./assets/cover-16x9.jpg)
 
-After an Android client lost its connection, a native thread exhausted its stack. The symbolicated trace showed adjacent frames returning to the same function object. A network transition had triggered the failure, but the repeated frames pointed more precisely to the code responsible for announcing that a connection attempt had finished.
+**TL;DR**　完成槽的所有权转移和用户函数执行必须有清晰的先后。此次修复保持公开接口与错误语义，改动发生在原生连接处理内部。
 
-**TL;DR** Move a one-shot completion out of its slot under the lock, then let it run after unlocking. A callback can register its successor safely.
+## 读出两种通知的生命周期
 
-## One callback slot had two jobs
+协议层确认连接，仍有后续认证阶段；调用者持有的完成回调则对应一次连接结果。把内部推进函数写入对外完成槽会把控制流接回自己。排查时按库的构建标识选符号文件，核对重复帧属于哪条调用链，不能仅凭崩溃前出现过断网就判定底层线程不足。
 
-The native SDK used an internal function to handle the protocol's connection acknowledgment. That acknowledgment advances the handshake. A separate completion belongs to whoever asked for a connection and expects one final result. In the affected implementation, the internal function had been copied into the caller's completion slot. On failure, dispatch picked up that function and entered its own completion path again. Each trip consumed another stack frame.
+![一次完成回调的交接](./assets/diagram-1.png)
 
-Matching the debug symbols to the library's build matters here. A list of raw addresses, or a trace symbolicated against a nearby revision, offers a much weaker basis for deciding which callback owns the next call.
+内部握手和用户回调分开，旧回调重入时新登记的通知仍然有效。
 
-![Ownership handoff for a one-shot connection callback](./assets/diagram-1.png)
+## 检查取走与通知的次序
 
-## Empty the slot before running user code
+取走当前函数要在锁内完成，用户代码可能调用重连接口，所以在锁外执行。若改成先执行、返回后再把槽设空，重入刚登记的下一次回调会被抹掉。纯粹换个执行线程也不改变这项所有权约束。
 
-The fix put protocol acknowledgment handling in a member function. When an attempt finishes, the SDK takes the pending caller completion out of its slot while holding the lock. It releases the lock and only then invokes the function. At that point the slot is already free. A failure delivers its original error once. A successful connection waits for the secure handshake to finish before delivering success.
+## 让测试覆盖下一轮调用
 
-The order matters when user code starts another connection inside the first callback. Clearing the slot on return from the first callback would erase the second registration. Running the callback under the lock would also allow user code to reenter the object while the lock is held. Merely moving the invocation onto a different thread leaves the ownership problem intact.
+给第一次完成函数安装一个会登记第二个函数的观察器。断言第一次只完成一次、第二次仍然可用，后续重复通知不能重复完成。普通和 ASAN 主机回归能够检查该契约。真实网络链路另测安装包里的 arm64 库与切网恢复，分别记录结果。
 
-## Make the second callback observable
+## 可以继续讨论的问题
 
-Have the first completion register a second one. Check that the first executes once, the second remains available, and duplicate notifications cannot settle a completed attempt again. The investigation recorded 445 passing checks in each of the regular and AddressSanitizer host runs, with targeted coverage for reentry and 10,000 subsequent notifications. Android acceptance still involves packaging the rebuilt native library, installing it and repeating the original network switch on a phone. That last run connects the host regression to the binary the user actually loads.
+- 锁内清空再锁外调用解决了哪些重入问题？
+- 公开 ABI 没变，为什么 Android 仍须重新安装？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

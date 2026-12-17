@@ -1,27 +1,32 @@
-# Two accounts choose the same password. How does sign-in find the right hash?
+# 别再用 MD5 加盐存密码了！IM 密码安全存储、新设备登录校验与审计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Two accounts choose the same password. How does sign-in find the right hash?](./assets/cover-16x9.jpg)
+![别再用 MD5 加盐存密码了！IM 密码安全存储、新设备登录校验与审计](./assets/cover-16x9.jpg)
 
-Create two test accounts and give them the same password. With a fresh random salt for each account, their stored password records will ordinarily differ. Login still works because the account identifier selects the record before the password verifier runs. Searching for a digest computed from the incoming password would reverse that order and lose the salt and parameters needed to verify it.
+**TL;DR**　按账户找到摘要，从标准格式取回参数和盐，再使用认证服务持有的站点密钥验证。口令正确、新设备获准、允许进入会话，是三个可以分别观察的结果。
 
-## Follow the verifier through the service
+## 先用两个测试账户说明查找顺序
 
-AstroIM's documented storage path uses Argon2id and a separately held site secret, often called a pepper. Registration generates an independent salt for each account. The password record carries the salt and hashing parameters needed to reproduce the check. At sign-in, the authentication service loads that record and uses the configured site secret as part of verification. Every instance serving the same accounts needs consistent access to that secret. A login that succeeds on one instance and fails on another warrants checking configuration before asking the user to reset a password.
+给甲、乙设置相同的测试口令，注册时各自产生随机盐。两条摘要通常不同，所以登录入口要先通过账号定位甲的记录，再验证这次输入。盐随摘要保存，站点密钥单独配置。所有提供同一批账号认证的实例需要持有一致的站点密钥，否则同一账户可能在不同实例得到不同结果。
 
-The work and memory cost of a single verification are deliberate design choices. Bound the workers available for that work and measure normal peak sign-ins on representative hardware. Track queue time alongside computation time and memory. A fast verification once a request reaches a worker tells you little about the experience of the people waiting for one.
+![账户摘要与认证服务如何配合](./assets/diagram-1.png)
 
-![Password storage and device-review design options](./assets/diagram-1.png)
+## 把密码升级与设备确认拆成两个断言
 
-The diagram includes upgrading on sign-in as a migration option. That option would require explicit support for the old format. The implementation described here uses a single verification scheme.
+在已知设备上使用正确和错误口令分别登录，确认基础验证；再到新设备上用正确口令登录，按当前应用配置检查是否进入附加确认流程。设备设计中有老设备确认等方案。这项测试的证据是挑战是否出现、确认后能否继续，单凭摘要验证成功无法判定。
 
-## Ask the next two questions separately
+## 容量和日志都要量
 
-A correct password identifies a successful credential check. Device policy then determines whether the particular sign-in needs confirmation, potentially from a previously authorized device. Finally, session policy determines what access is granted. Test a known device with correct and incorrect input, then try a new device with correct input. Capture the challenge, the confirmation outcome and whether the client can actually establish a session.
+在受控环境内逐步增加正常登录的并发，记录 Argon2id 验证耗时、服务内存和请求排队时间。同步检查成功与失败事件能否追溯到同一测试过程，同时避免记录输入口令、摘要串或站点密钥。密码方案没有保留历史双算法验证层；若有遗留账户，应单列迁移样本和成功条件。
 
-Repeat registration, password change and sign-in across service instances. Audit records should connect the actions through a pseudonymous account reference, timestamp, event type and outcome. Inspect those records for accidental inclusion of the input, encoded hash or site secret. The password-storage design omits a dual-algorithm compatibility layer. A deployment with legacy digests needs a separate migration exercise with representative old accounts and a defined success condition.
+**核对依据**　密码存储技术方案.md / 用户设备登录管理系统设计文档.md
+
+**适合接着讨论的问题**
+
+1. 密码哈希为什么会影响登录容量？
+2. 新设备校验、会话撤销与审计怎样分开验收？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

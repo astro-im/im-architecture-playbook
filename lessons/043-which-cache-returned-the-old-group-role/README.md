@@ -1,29 +1,30 @@
-# Which Cache Returned the Old Group Role?
+# IM 高频热数据怎么缓存不踩一致性坑？多级缓存框架与 Redis Key 治理规范
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Which Cache Returned the Old Group Role?](./assets/cover-16x9.jpg)
+![IM 高频热数据怎么缓存不踩一致性坑？多级缓存框架与 Redis Key 治理规范](./assets/cover-16x9.jpg)
 
-An operator promotes a member to administrator. The member details endpoint shows the new role. Another process still lists the same person as an ordinary member. A dashboard showing a high cache hit rate could be perfectly accurate during this incident. To explain the discrepancy, identify the exact object and copy that answered each request.
+**TL;DR**　多级缓存的命中率无法回答“哪一份值还旧”。给每次读标出应用、对象、命中层和版本，才能区别租户键碰撞、本机尚未刷新及回源失败。
 
-## Give the key enough scope
+## 两个租户用相同群号
 
-Suppose two applications both have a group named G7. One uses G7 for support, the other for delivery. AstroIM's key naming convention starts with the application identifier, then identifies the module, object and kind of data. A group detail record and a member collection each need an identity, even when they belong to the same group. Check the local key as well as the shared Redis key. Warming one tenant, changing its group name and reading the other tenant gives you an observable isolation test.
+假设应用甲和乙都有群 G7，群名分别为“售后”和“交付”。若只以 G7 做共享缓存键，一边预热就可能改变另一边的结果。《Redis 键命名规范》要求应用标识在前，再附模块、子模块及对象。详情和成员集合也要分别标明内容类型。验收可以同时读取两个演示租户，在其中一边改名，检查另一边的结果和键均独立。
 
-![Local cache ownership, invalidation and tenant-scoped keys](./assets/diagram-1.png)
+![三级缓存读穿和回填](./assets/diagram-1.png)
 
-## Time a refresh from the reader's side
+## 保留旧值的刷新窗口
 
-Some callers keep local values with normal expiry. Others configure read-triggered asynchronous refresh for data such as frequently consulted configuration. With a value already cached, the first read past the refresh threshold can receive the previous value while a load runs. A failed refresh can leave the old value available. Record the returned version, refresh start, refresh outcome and the first subsequent read that sees the new version. The configured interval alone cannot tell you how long a particular reader saw the old configuration.
+当前 CacheManager 的本地自动刷新模式由读取触发异步加载。到达刷新时间后，已有值仍可先返回；刷新失败也可能继续保留旧值。可在演示环境先预热一个配置，修改权威记录，然后在刷新阈值前后各读一次，同时观测加载开始和结束。最后再查实际返回版本。这样才能算出“这次变更多久对这个节点可见”。
 
-Follow a miss through the actual call site, too. A process with local caching only invokes its loader on a miss. A caller with a shared layer might satisfy that miss from Redis without touching the database.
+## 比较两条回源路径
 
-## Repeat the role change from two processes
+在只启用本地缓存的业务中，未命中直接调用加载器；配置了共享层的业务要再拆出 Redis 命中、Redis 未命中以及权威存储访问。让两个进程分别预热后，更新对象并从两边读取。如果只有发起端得到新值，应检查另一个进程的本地副本以及跨节点失效是否接通。参考配置中的 TTL 只描述样例，是否容许陈旧需由该对象的业务读者决定。
 
-Warm the member detail on one node and the roster on another. Change the test role, record the successful database write, then read both endpoints again. Log the tenant, object, layer and returned version for each. If only the writer's node sees the change, check the second node's local copy and whether it received an invalidation. If both nodes read the stale roster from Redis, examine the collection key that the update actually evicted.
+## 讨论
 
-This exercise measures visibility for a specific reader. An acceptable stale window for a group label may be unsuitable for a permission decision. Establish the requirement with that decision's owner, then verify the deployed refresh and expiry settings against it.
+- 配置刷新失败时，怎样知道读者还在使用哪个版本？
+- 两个应用使用相同业务编号，怎么在回归中覆盖本机键与 Redis 键？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

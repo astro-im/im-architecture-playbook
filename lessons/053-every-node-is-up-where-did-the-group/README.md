@@ -1,27 +1,37 @@
-# Every node is Up. Where did the group-send method go?
+# 节点已是 Up，为什么群发还报“无可用实例”？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Every node is Up. Where did the group-send method go?](./assets/cover-16x9.jpg)
+![节点已是 Up，为什么群发还报“无可用实例”？](./assets/cover-16x9.jpg)
 
-A direct message goes through, yet a group send fails with “no available instance.” The membership view is entirely green. Restarting the cluster would destroy the most revealing evidence in this incident: the caller can reach some business methods and has no eligible destination for one particular method.
+**TL;DR** 将告警拆到模块级不可达和方法级不可达。方法环按实际注册快照更新，成员 Up 不能替代一条针对目标方法的真实调用。
 
-## Inspect the method from the caller's side
+![从成员已入群到具体 RPC 可调用的检查链](./assets/diagram-1.png)
 
-Cluster membership tells you which processes joined. The business actor on a process still has to register the method it serves. The caller observes the available references and updates its route for that method. A historical group-send incident involved discovery failing to populate an empty routing ring. An operator looking only at the node count would have missed the empty ring throughout the incident.
+## 关键路径与边界
 
-![Checking a method route between membership and a successful RPC](./assets/diagram-1.png)
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 所有方法不可用 | 看对应进程的角色、启动结果及该模块的注册情况 | 其他业务模块成功不能证明本模块已运行 |
+| 单一方法不可用 | 对比同一模块的可用方法集合和目标部署版本 | 不要只看节点探活 |
+| 实例集合变空 | 最后一副本离开时摘除路由且其他方法保持 | 保留退役引用会继续向旧实例发送 |
 
-Record the module, method name, deployed version and number of references visible to the affected caller. Compare a working method from the same module. If the entire module is absent, check whether the deployment selected its service role and the process finished starting. If another method from that module is callable, inspect the missing method's registration and which version the caller expects. End the investigation with an actual call to the target method using a safe test fixture.
+可拿同一测试模块中两个没有副作用的方法，一起把它们记为 A 和 B。新版本特意只注册 A 时，A 的用例必须成功，B 的用例必须清楚归到缺方法。然后停掉整个模块，两个失败类别应与上一轮不同。
 
-## Give an empty route a history
+## 可复查的验收用例
 
-An empty set at startup can be transient while registration reaches the caller. An empty set after the final replica exits means there is no eligible destination left. Retaining an old reference to conceal that second condition sends requests to a retired instance. Record changes to the per-method reference count alongside member events so the two cases can be reconstructed later.
+1. **单方法验收**。在隔离环境启动测试模块，仅提供两个预期方法之一。预期已提供的方法完成调用，另一个报告具体方法缺失。
+2. **最后副本退出**。为两个方法准备独立的测试实例，关闭其中一组的最后一个。预期该方法从路由表移除，另一方法仍有可用实例。
 
-Build a small regression around two side-effect-free methods, A and B. In the first run, register only A in the test module. A should return normally, while B should produce a method-specific failure. Stop the entire module and compare the diagnostic with that earlier failure. In the second run, give A and B independent replicas. Stop the last replica serving B, wait for the discovery update and call A again. B's route should disappear while A continues to respond.
+历史空环事故来自运维手册，现行规则以路由表测试为准。此处验的是服务发现和调用，不是群消息容量。
 
-Those outcomes test registration, discovery and invocation. A group-send throughput claim would require traffic from realistic recipient populations and measurements beyond this route lookup.
+实现依据：运维研发经验手册.md:56。
+
+## 可继续讨论的问题
+
+- 就绪探针应检查全部方法还是一组关键方法？
+- 一项方法经常只在滚动升级期间不可用，该怎么缩小混部范围？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

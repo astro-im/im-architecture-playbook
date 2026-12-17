@@ -1,27 +1,30 @@
-# The old QR code still opens a page. Is the invitation valid?
+# 群二维码与好友邀请链接怎么防泄露？短码签发、作废重签与 H5 唤起闭环
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The old QR code still opens a page. Is the invitation valid?](./assets/cover-16x9.jpg)
+![群二维码与好友邀请链接怎么防泄露？短码签发、作废重签与 H5 唤起闭环](./assets/cover-16x9.jpg)
 
-Suppose Mira saves a screenshot of a friend's invitation, and the friend later taps Regenerate. Mira scans the old image and sees an invitation page. That observation tells us the browser can navigate to the page. To find out whether rotation worked, we need to see what happens when Mira, signed in to her own account, submits the friend request.
+**TL;DR**　普通查看好友邀请页会复用有效码，显式重新生成才作废旧码。群邀请网页另外处理登录、入群与审批，需要单独核对。
 
-## Give viewing and regeneration different meanings
+## 用两台设备判断一张好友码何时失效
 
-Opening the friend invitation screen should reuse a still-valid short code. A user might leave the screen to answer a message and return while another person is preparing to scan. Generating a new code on every visit would invalidate the image during an ordinary interruption. Explicit regeneration has a different contract. It invalidates the previous friend code and issues a replacement.
+甲展示好友码，保存截图后退出页面再进，应得到同一码。点一次“重新生成”，由乙分别用旧码和新码申请。已记录的真机结果是旧码失败、新码成功。新码仍受添加好友隐私设置约束。观察最终好友申请结果比比较两张图片的像素更能证明切换生效。
 
-The image can outlive that change indefinitely. When someone tries to use it, the service evaluates the referenced code's current state. A valid replacement still leads into the ordinary friend-request workflow, including the recipient's privacy settings. Sending someone the link gives them an invitation entry point without granting any administrative capability.
+![换了邀请二维码，旧图为什么还能用？的机制示意](./assets/diagram-1.png)
 
-![Friend-code regeneration and the separate group-invitation landing flow](./assets/diagram-1.png)
+## 群链接走另一套验收
 
-## Preserve the group invitation through sign-in
+准备仍在群里的甲和需要申请的乙。前者走有效群链接应到已有会话；乙先登录，回到同一预览，用原码执行加入或提交一次审批。验收表要另列群码过期和过期后正常重新签发。这一组不验证好友的强制重签，也没有证据支持普通群沿用好友码的主动轮换策略。
 
-A group code has its own lifecycle. A signed-out reader opens the group invitation page, signs in, and should return to the preview for the same group. An existing member can continue into the conversation. A prospective member of an approval-only group can submit one application using the original code. The page needs to explain an already processed request when the user returns or taps again.
+已验证项包括好友码重签、旧新码的不同结果、真实群码和已入群浏览器落地。群码经手机系统相机物理拍摄到页面的完整链路仍待验。
 
-Test the two flows independently. For the friend case, keep the first screenshot, leave and reopen the invitation screen, then explicitly regenerate. Have a second test account submit a request with each image and record the service result. A device check observed reuse on reopening, rejection with the old code and success with the replacement. Comparing the pixels of the two images would tell you much less.
+**核对依据**　REQ-0026-好友邀请链接与二维码.md / REQ-0044-APP扫码入群与群二维码H5.md / REQ-0077-好友邀请「重新生成」作废旧码并签发新码.md
 
-For groups, the recorded checks covered code validity, reissuance after expiry and a browser landing for an existing member. They do not establish that groups use the same forced rotation policy as friend invitations. Scanning a physical group QR code with the phone's system camera and following the entire journey to the target page remained a separate acceptance test.
+**适合接着讨论的问题**
+
+1. 邀请短码的查看与消费为何最好分开？
+2. 换二维码以后，怎样检查老图不会继续生效？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

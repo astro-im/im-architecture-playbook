@@ -1,27 +1,49 @@
-# Which Event Turns a Group Message into “Sent”?
+# 同一个“发送成功”，协议层、消息服务和对方设备各确认了什么？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Which Event Turns a Group Message into “Sent”?](./assets/cover-16x9.jpg)
+![同一个“发送成功”，协议层、消息服务和对方设备各确认了什么？](./assets/cover-16x9.jpg)
 
-Alice posts a change of plans in a group chat. Her client receives an MQTT acknowledgment and then a successful application response. Bob's phone is offline. If Alice's outbox now says “sent,” what could a support engineer establish from those two records? The answer depends on who produced each event and which identifier connects it to the send.
+**TL;DR**　PUBACK 证明 MQTT 传输对端处理到了确认阶段，业务回包证明消息域走到定义的接受点，某台设备何时收到或读过由它自己的业务状态证明。
 
-## The gateway acknowledges a packet
+## 复现场景与观测记录
 
-For a QoS 1 publish, match PUBACK to the MQTT Packet Identifier for the publish on that connection. In AstroIM's inbound path, the connection handler can acknowledge a well-formed packet before the group service finishes processing the request. That record establishes that the MQTT peer reached the acknowledgment step. To see the distinction in a test, try a group send from a test account whose membership does not allow posting. Inspect the protocol acknowledgment and the application's rejection as separate outcomes.
+A 发送群消息后，协议回执先到了，随后客户端拿到业务成功。群成员 B 的手机仍在锁屏。排查时如果只问“成功了吗”，网关、群服务和客户端都会给出自己的答案。把三条时间线标开，才知道哪一侧有证据。
 
-## The group service accepts a request
+下表使用演示数据，验收时可把“观测”替换成实际事件、日志字段或测试断言。
 
-The client uses the application's request correlation field to find the callback for this particular send. On success, record the server message ID. In this group-message implementation, the processing path updates a local cache and submits an asynchronous database write before the application responds. The response can arrive while the outcome of that write is still unknown to the caller. A claim that the row committed needs a successful completion record from the persistence operation. Timing the callback measures the wait to application acceptance.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 接入返回 PUBACK | 该连接的 Packet Identifier 与报文匹配 | 传输侧完成这次确认 |
+| 业务返回服务端消息 ID | 请求关联 ID 找到发送回调，写库结果另有事件 | 标记发送请求被接受并保留持久化观察项 |
+| B 后来打开手机 | 设备按消息 ID 记录收到，用户读到另有阅读状态 | 处理过正文和用户已读分别确认 |
 
-![The identifiers and events used to check MQTT acknowledgment, application acceptance, and device receipt.](./assets/diagram-1.png)
+![发送成功有三种口径原理图。PUBACK 证明 MQTT 传输对端处理到了确认阶段，业务回包证明消息域走到定义的接受点，某台设备何时收到或读过由它自己的业务状态证明。](./assets/diagram-1.png)
 
-## Bob's device supplies a different piece of evidence
+## 第一张回执属于传输
 
-Repeat the send with a member who can post and keep Bob offline. Check Alice's callback while leaving Bob's delivery state unknown. When his phone reconnects, match the server message ID in the history response to the event where the phone handles that message. This time you can say how it reached this particular device. If the product also exposes “read,” check the appropriate read event or conversation read position before applying that label. Background processing can fetch the body long before Bob opens the conversation.
+QoS 1 的 PUBACK 用 MQTT Packet Identifier 关联当前报文。在星轨 IM 的接入处理里，正常报文的协议确认属于连接侧 QoS 处理，时点早于后续业务结束。把 A 的回执逐条和业务回包对照可看到，即使传输对端已经确认，业务依然可能给出权限或校验错误。
 
-For a bug report, put the Packet Identifier next to its connection, the request correlation field next to its callback, and the server message ID next to the write and device events. The two test cases reveal whether the outbox advances on the right evidence. They also leave room to report facts honestly when persistence is pending or a recipient has yet to reconnect.
+## 第二张回执属于发送业务
+
+客户端依据业务请求关联字段找到对应回调。群消息实现中，可观察到本地缓存更新与异步写库提交发生在业务回执之前的路径，数据库真正提交由异步任务的结果证明。响应记录要写清“业务已接受”和“持久化已完成”各有哪些证据。
+
+## 第三张回执来自对端视角
+
+没有观察到 B 设备处理消息的记录时，应该保留它的送达状态。若设备后来从历史拉到同一条消息，还可以确认它的补拉路径。对端已读需要看会话阅读进度或相应业务事件，进程返回成功和在线连接可用都不能替代这一条证据。
+
+## 验收口径
+
+UI 应显示的状态名称取决于产品保证与现有能力。验收时可以选一个真实的业务拒绝案例和一个正常但设备离线的例子，确保日志能将三张回执分开。对数据库提交只使用实际持久化记录作证明。
+
+**实现依据。** `MqttQOSHandler` 的协议确认、`GroupMessageService` 的写入提交与业务回执、`SessionDispatcher` 的业务回调。
+
+## 可承接的讨论
+
+- 你的发件框切换到已发送依据的是哪条事件？
+- 实际提交缺少观测时应如何记录异步写入状态？
+- 如何确认晚点上线的设备通过哪条路径收到正文？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,27 +1,32 @@
-# When a phone and a laptop answer the same call
+# 一对一音视频通话信令全解：呼叫、响铃、占线、超时挂断与多端接听冲突
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![When a phone and a laptop answer the same call](./assets/cover-16x9.jpg)
+![一对一音视频通话信令全解：呼叫、响铃、占线、超时挂断与多端接听冲突](./assets/cover-16x9.jpg)
 
-Put the same account on a phone and a laptop. Call it, wait until both screens ring and tap Answer on both. Each device has good local evidence that somebody picked up. To decide which action takes effect, both requests need to reach the same server-side call record.
+**TL;DR**　接听请求按通话 ID 在服务端检查当前状态。第一次成功后变为 ACTIVE，晚到的请求不能再以响铃状态接听。
 
-## Decide once for the call
+## 把两个点击送到同一个状态机
 
-A new call enters `RINGING`, reserves the participants' busy state and alerts the recipient's online devices. Each alert carries the same call ID. An invitation to a user who is already busy takes the busy branch. An unanswered invitation can end through caller cancellation, recipient rejection or timeout. A delayed event from yesterday's call must carry its original ID all the way to the UI so it cannot dismiss today's invitation.
+手机和电脑持有同一个 call_id。服务端处理 accept 时先在本场通话的临界区内读状态、检查被叫身份，再写 ACTIVE 与接听时刻。它把最终状态传给双方在线设备。方案中的 OTHER_DEVICE 是多端提示语义，具体到客户端显示什么，需要与实际下行和界面联调。
 
-On an answer, the server enters the critical section for that call. It verifies the recipient and the current state, then records `ACTIVE` and the acceptance time. Whichever device makes the first successful transition wins. The other answer finds the state has already changed. The server distributes the committed result to the online devices on both sides, giving the other screen a reason to stop ringing.
+![双设备同时接听，一场通话会转几次状态示意图](./assets/diagram-1.png)
 
-![One incoming call and the first successful answer](./assets/diagram-1.png)
+## 区分已接听与媒体可用
 
-## Establish media after the answer
+状态转移允许双方分别申请 rtcSig。凭证还要与当前应用、当前用户、目标房间和 ACTIVE 状态一致。即使双方都看见“接听”，仍可能有一端未能进入媒体房，观察入房结果及双向音视频才能判断。
 
-An accepted call allows each participant to request their own RTC credential. Issuance checks the application, user, target room and active call state. A successful answer can therefore coexist with a failed provider join. Record the join result on each side and check whether media passes in both directions. Reading “connected” on two screens is a test of the screens.
+## 用事件顺序做三轮验收
 
-Repeat the two-device experiment with three orderings. Let the laptop win while the phone is still ringing. Submit caller cancellation before acceptance, then reverse that order. For each run, inspect the final server state, the losing device's alert and the busy reservation when the call reaches a terminal state. Reconnect one device and check its pending-call query against that same record.
+先让电脑接听后再点手机，再让主叫取消先到，最后让被叫接听先到。保留同一通话的状态、另一端振铃、忙线释放三项观察值。Web 的合成媒体测试与物理手机双端联调要分别登记，当前 Flutter 私聊只接 TRTC。
 
-The design includes an “answered on another device” indication. The exact rendering needs a two-device integration check. Web tests with synthetic media cover a narrower path than a real phone-to-browser call, and Flutter currently integrates TRTC for direct calls. Other Flutter media providers and physical-device interoperability remain open verification work.
+**核对依据**　REQ-0050-一对一音视频.md / 音视频.md
+
+**适合接着讨论的问题**
+
+1. 单聊邀请升级成 active 时怎样防止多设备重复接听？
+2. 来电拒绝、取消和超时应如何统一渲染？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,27 +1,32 @@
-# Who gets the on-call channel after a shift change?
+# 从普通群聊到类 Discord 社群：频道分类、私有频道与 RBAC 角色权限模型设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Who gets the on-call channel after a shift change?](./assets/cover-16x9.jpg)
+![从普通群聊到类 Discord 社群：频道分类、私有频道与 RBAC 角色权限模型设计](./assets/cover-16x9.jpg)
 
-A public engineering community has a lobby, a members' announcement channel and a private room for the on-call team. On Friday, Lee hands the pager to Morgan. Both are ordinary members of the same community, and both still need their other roles on Monday. What should the administrator change to hand over access to the private room?
+**TL;DR**　角色授予发生在社群。私有频道用允许的角色决定谁能看见入口和进入；频道分组只决定目录怎样排列。
 
-## Give the role to the person on duty
+## 沿一次值班交接读权限模型
 
-AstroIM assigns roles to people within a community. The private channel identifies which of those roles it admits. An administrator can add the on-call role to Morgan while preserving Morgan's other roles. When Lee loses the on-call role, check whether any of Lee's remaining roles also grant access. The outcome depends on that combination.
+设一个公开社群有“日常讨论”和私有的“当周值班”。管理员先给小周授上已有的值班角色；小周的其他角色应保留。把“当周值班”从“内勤”移进“工程”分类，变化的是目录。撤回值班角色才会改变小周与该频道的授权关系，前提是他没有其他获准角色。
 
-A sidebar category serves a different purpose. Move the on-call room from Operations to Engineering and it changes position in the directory. Nobody has taken a shift or handed one over. Treating a category move as a permission change would make routine sidebar housekeeping surprisingly powerful. The community's public status likewise describes the outer community. Individual private channels still have their own audience.
+## 把列表与直接进入放进同一条测试
 
-![Community roles and private-channel access during an on-call handover](./assets/diagram-1.png)
+用两个测试身份对照，小周先只有历史个人授权，列表应看不到目标频道，从先前保存的位置进入也应被拒绝。为频道允许的社群角色授权后重复这两步，应能看见并进入。然后单独撤回该角色，重新读取，另一个仍有角色的同事应不受影响。
 
-## Check the two doors into the room
+![老群加上频道，原来的管理员权限够用吗？的机制示意](./assets/diagram-1.png)
 
-Give Lee a bookmark while the shift is active. After the handover, reload the directory and follow the bookmark. Directory discovery and direct entry use the same role decision. An older personal grant on its own no longer admits someone through either route. Keep one other on-call member in the fixture to catch a change that accidentally removes the channel for everyone.
+## 证明操作粒度
 
-Once a member can enter, ask separately whether they can read history, post a message or change the channel configuration. Entering the room answers only the first question. A test matrix with a visitor, a member, an on-call engineer and an administrator makes it possible to name the exact operation that changed.
+两个浏览器账号的开发环境记录已验证私有频道上述准入，以及普通成员在公开频道可读、不能增删改，授管理员后可改、收回后再拒绝。角色优先级、发言和读历史还要各自检查。后台创建公开或私密社群另有需求记录，不能从这两账号的结果推断已完成后台验收。
 
-In a two-account development check, an ordinary member could list a public channel and read history. Editing became available after the member received the administrator role and was denied again after revocation. The private-channel check also distinguished a legacy personal grant from an allowed role. Those observations cover specific transitions. Role precedence, posting combinations and creating public or private communities through the administrative interface each need their own acceptance cases.
+**核对依据**　REQ-0056-后台创建公开与私密社群.md / REQ-0059-给成员分配角色.md / REQ-0060-频道分类、私有频道和文字频道.md
+
+**适合接着讨论的问题**
+
+1. 什么时候该把普通群升级成带频道的社群？
+2. 社群角色与频道覆盖规则如何测试？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

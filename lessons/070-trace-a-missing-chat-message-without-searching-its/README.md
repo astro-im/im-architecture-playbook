@@ -1,29 +1,33 @@
-# Trace a missing chat message without searching its contents
+# 丢了一条消息，怎样串起端侧、接入、业务和落库的记录？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Trace a missing chat message without searching its contents](./assets/cover-16x9.jpg)
+![丢了一条消息，怎样串起端侧、接入、业务和落库的记录？](./assets/cover-16x9.jpg)
 
-A support report says a message disappeared. The sender's device has a local record of pressing Send. That establishes an intention. The next question is whether the gateway saw any of its attempts, and under which identifiers. Searching for the text is a poor join strategy. Two messages can have identical text, while one retry can leave two entirely different request IDs.
+**TL;DR** 从端侧匿名标识建立一条记录链。不要求每个环节都能看到日志正文，要求每个阶段有独立可验证的结果与关联身份。
 
-![Joining operation and attempt IDs from the device through storage and history](./assets/diagram-1.png)
+![客户端初始标识到接入追踪、业务标识及持久证据](./assets/diagram-1.png)
 
-## Keep the mapping as the identifiers change
+## 按三个键找到同一条消息
 
-Record an anonymous logical operation ID on the client. Give each network attempt a distinct request ID and record when it happened. At ingress, link that attempt to the work handed to the business service. If the server assigns a message key for persistence, keep the mapping from operation to attempts to message key. With these joins, a report can describe the transaction without exposing message contents or account details.
+端侧可有逻辑操作号，网络重试各自有请求号，服务端写入可能另有业务消息键。串联表要保留这些键的实际映射。追踪模块可批量写跨度到 ScyllaDB，并用 Redis 加速查询；查询不到跨度时，还需分别核对持久业务记录与采集延迟。
 
-Take the business path one decision at a time. Did validation accept the request? Did routing find a handler? Which destination was selected, and was a write task submitted? A rejection with a known result, a task awaiting execution and a completed database write have different implications for the recipient.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 客户端 | 发送意图、尝试及业务结果 | 有发送操作不等于接入收到了包 |
+| 接入/业务 | 确认接入、路由、处理结果及是否提交写入 | 任务提交不等于存储完成 |
+| 持久与收件 | 对照落库行和对端权威历史 | 追踪表缺行不等于消息表必缺 |
 
-## Check the message store independently
+## 如何在测试环境复核
 
-Look for a completion record under the mapped business key and read authoritative conversation history. The tracing service can batch spans into ScyllaDB and use Redis to accelerate lookups. A delay in either part of that observation path can leave a recent span temporarily unsearchable. The application message and the span describing its write are separate records.
+1. 人为给一个逻辑操作留下两次尝试，各自查找接入记录。按业务键读取权威消息记录，确认到底形成一条还是两条。
+2. 对已知成功的对照样本临时关闭测试采样。若仍可重开会话读到历史，而追踪查不到该跨度，应将该现象记为观测缺口。
 
-If history contains the message, compare the expected recipient's online delivery and catch-up position. A recipient who was offline may correctly discover the message only after reconnecting. If history is empty and there is no durable completion evidence, return to the submitted task and its result. Record which stage remains unknown.
+## 可继续讨论的问题
 
-## Try two cases with an answer you can check
-
-First, send one marked synthetic operation with two attempts. Find both ingress records and count the durable messages under its business key. Then send while the recipient is offline and compare its later history with the sender's record. In a separate run, delay trace collection for a known successful exchange. Reopen the conversation and check that actual receipt remains verifiable while the span is missing. These controls distinguish absent business data from a gap in observation.
+- 重试产生多个请求 ID 时，怎样映射回同一业务消息？
+- 历史真源与追踪存储都暂不可用时如何给反馈分级？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

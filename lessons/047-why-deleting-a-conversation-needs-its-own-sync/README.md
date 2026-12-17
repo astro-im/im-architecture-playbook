@@ -1,27 +1,30 @@
-# Why Deleting a Conversation Needs Its Own Sync Cursor
+# 消息序号和会话同步水位为什么要分开？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why Deleting a Conversation Needs Its Own Sync Cursor](./assets/cover-16x9.jpg)
+![消息序号和会话同步水位为什么要分开？](./assets/cover-16x9.jpg)
 
-Alice's phone removes a conversation from her list while her laptop is offline. No one sends a message. When the laptop reconnects, its newest message sequence is still correct, yet the conversation should disappear from its sidebar. The missing piece is a record of the change to Alice's list.
+**TL;DR**　聊天历史使用会话里的消息位置；会话列表使用当前用户的 sync_seq。数据库查询读取的是每个会话行的现状，同一行连续变更时，离线设备可能直接拿到最后一次结果。
 
-## Put each cursor on its own record
+## SQL 能恢复什么
 
-A message position orders content within one conversation. It lets a reader resume pulling messages for that conversation. A list sync position orders changes to the conversations belonging to one application and user. Pinning a row, updating a preview or removing a conversation can therefore advance Alice's list position without inserting a synthetic message into chat history. Bob has his own row for the same conversation and his own list position.
+增量条件为应用和用户匹配、sync_seq 大于上次位置，结果按 sync_seq 升序。增量路径包含软删除行，所以已有列表项的设备能收到 DELETE。首次从零同步走有效行快照，会过滤已删除项。Redis 负责辅助取号，结果保存在 PG 行上；同一个人有两台设备时，服务端按用户划范围，各设备仍保存自己的已应用进度。
 
-In AstroIM's list design, Redis helps allocate the sequence and can align with existing PostgreSQL state during initialization or recovery. The assigned `sync_seq` is stored on the conversation row. A device with an existing list requests rows for its user whose positions are greater than its saved cursor, ordered by position. An allocated number can go unused if its write fails. The greater-than query still reaches later successful updates.
+![离线设备读取一次软删除](./assets/diagram-1.png)
 
-![Message sequence, per-user list sequence and the device checkpoint](./assets/diagram-1.png)
+## 同一行删掉又重建
 
-## Synchronize a delete followed by a restore
+假设电脑读到水位 20，手机把会话软删写成 21，随后恢复该行，变为 22。如果电脑在两次操作之间拉取，可以先应用删除，再在下一次拉取后恢复。如果电脑等到两次操作全部完成才拉，它可能直接得到最后的有效行 22。应验收最终视图能收敛，不能强求每次拉取都重演所有中间操作。若另一个会话先分配到 23 但更新失败，后面的有效行仍可通过大于条件返回。
 
-Start Alice's laptop at list cursor 20. Her phone soft-deletes the row at 21 and restores the same row at 22. If the laptop pulls between the two operations, the incremental response includes the deleted row. The laptop can remove its cached item and restore it on the next pull. A new device taking its first snapshot sees active rows only. It has no previous copy to remove.
+## 区分用户和设备再验一次
 
-If the laptop waits until both operations finish, the server may return only the active row at 22. The query reads the current version of each qualifying row, so an offline device can reach the correct final list without observing every intermediate operation.
+让 A 删除自己列表上的会话，B 保持不动，分别记录双方的列表水位和聊天正文游标。A 的离线设备先落盘本批行，再保存 next_seq；模拟落盘前退出，检查重拉相同批次后是否得到同一列表。最后重新访问历史时应使用当前身份和会话边界，列表软删本身无法证明历史授权或正文删除结果。
 
-To verify progress, stop the laptop before it persists a returned batch. On restart it should be able to reapply that batch and then save the next cursor. Compare Alice's result with Bob's unchanged list. A separate authorized history query answers whether Alice can still read old messages. A list deletion alone describes what belongs in her sidebar.
+## 讨论
+
+- 快照与增量为什么对已删除行使用不同过滤条件？
+- 同一个会话在离线期间改了三次，产品要求还原每一步还是只收敛到最新列表？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

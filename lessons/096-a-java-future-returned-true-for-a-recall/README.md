@@ -1,29 +1,32 @@
-# A Java Future returned true for a recall that never left the client
+# Java 的撤回接口返回 true，怎样确认请求真的发出去了？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A Java Future returned true for a recall that never left the client](./assets/cover-16x9.jpg)
+![Java 的撤回接口返回 true，怎样确认请求真的发出去了？](./assets/cover-16x9.jpg)
 
-A message recall button reports success. Open the recipient's conversation again and the original message is still there. It is tempting to measure push latency immediately. In a reviewed version of AstroIM's Java client, the method checked that the user was logged in and immediately completed the Future with `true`. That branch submitted no recall request to the transport.
+**TL;DR**　从本地方法、传输边界、服务端状态三个位置取证。历史 Java 方法中登录后直接 complete(true)，因此只断言 Future 的测试无法验证网络或持久状态。
 
-**TL;DR** Follow the original message ID from the outbound request to the service decision and the recipient's history. Each step needs its own observation.
+## 为调用加一个传输观察点
 
-## Find who produced the success value
+在受控集成测试里记录撤回请求数、目标操作和测试用原消息标识。若登录分支返回成功但请求计数为零，先把这个方法标成占位。服务端已提供单聊与群聊的不同契约，测试要固定场景，不能拿一个方法的成功推断另一个方法。
 
-An assertion on the Future can prove that the caller reached the logged-in branch. A test client that invokes the same method adds no independent evidence about delivery. The service already had a direct-message recall operation. A working operation on the server and a callable method on the client can still have a gap between them.
+![撤回成功的三层证据](./assets/diagram-1.png)
 
-Put an observer at the outbound transport boundary in a controlled integration test. Record the operation, the number of requests and the original server message ID from a synthetic conversation. Zero requests followed by a successful Future identifies a local result. Once there is a real request, keep the service response as the next independent observation.
+这是候选验收链，历史 Java 占位在第一步就返真，后续各步需要独立取证。
 
-![Three observation points for a direct-message recall](./assets/diagram-1.png)
+## 从另一端读回同一条记录
 
-## Read the original record from the recipient
+合法单聊撤回后，接收端从推送或后续历史读取原服务器消息标识对应的记录。已撤回标记为真，渲染占位并清理原内容显示。检查超时与无权的返回；还可在测试替身返回明确服务错误，验证客户端不会吞掉失败又给 true。
 
-For this acceptance case, use a message sent by the requesting account, within the allowed recall window. The service checks identity and time against the original message. On success, look for the recalled marker on the record with the same server ID. The recipient should render a recalled-message placeholder. If a push is delayed, reopen history and inspect that persistent state. Removing a bubble on the sender alone leaves the recipient's experience unanswered.
+## 把验收方案与现有交付分开记
 
-Repeat with an unauthorized sender and an expired window. Inject an explicit service error in a controlled transport test and check that the Future preserves the failure. Keep group recall in its own case because it has a different service contract.
+上述是有实际 Java 调用需求时的候选验证。当前决策保留了占位观察并关闭该产品需求，现有指南能说明服务端行为，不能独自证明 Java 调用了它。标注“无请求”“服务拒绝”“服务成功、对端待同步”比一个统一布尔值更便于沟通。
 
-The Java change was taken out of scope in the recorded product decision. These steps describe the acceptance evidence a future implementation would need. The reviewed method completed locally. Naming that outcome gives an integrator a much clearer starting point than estimating how long the other device might need to catch up.
+## 可以继续讨论的问题
+
+- 为什么只测 Future 的值会把占位实现测绿？
+- 服务请求成功以后，还需要怎样验证接收端历史？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,27 +1,30 @@
-# Updating a member directory when people keep joining and leaving
+# 成员连续进出，成员页怎样跟上服务端名单？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Updating a member directory when people keep joining and leaving](./assets/cover-16x9.jpg)
+![成员连续进出，成员页怎样跟上服务端名单？](./assets/cover-16x9.jpg)
 
-An administrator scrolls a member directory sorted with online users first. One person joins, another leaves and a third receives a new role. A simple client could apply each event as a row edit. To get the new first page right, though, it would also need to know which row on the second page now belongs on the first, and how the server orders ties under the current filter.
+**TL;DR**　成员变更广播只是提醒当前列表可能过期。按社群合并事件，再由当前成员页重读第一页，能保留服务端决定的筛选和排序。
 
-## Use the event as a reason to read
+## 用三次变动验证两个合并窗口
 
-AstroIM's integration contract groups membership changes for the same community within a 500 ms sliding window. It broadcasts a combined change notice to that community's online members. A receiver can deduplicate by event_id. The combined notice tells the client that the directory may be stale. Treating it as a complete list of individual edits would require details the contract does not promise to deliver.
+设成员页按在线优先筛选，甲加入、乙离开、丙被授角色。把三次操作放在同一社群的 500 毫秒滑动窗口内，服务端协议约定向该社群在线成员合并广播。接收端按 event_id 去重。在页面仍挂载且社群匹配时，约一秒防抖后按原筛选重读第一页，因此角色排序变化也能反映在结果中。
 
-A client with the relevant member page mounted uses a debounce of roughly one second, then requests the first page with the user's current filters. The service applies the current membership, sorting and filtering rules together. Combining changes at the sender cuts down notifications, while combining refreshes at the receiver avoids a series of competing reads. Subsequent pages still come from the normal pagination interface.
+![成员进出太快，列表怎么跟得上？的机制示意](./assets/diagram-1.png)
 
-![Per-community event batching and a debounced first-page member refresh](./assets/diagram-1.png)
+## 切页时丢弃哪个结果
 
-## Guard the response as well as the request
+在回拉开始后切换到社群乙，让甲的请求延迟完成。验证乙页面没有被甲的第一页覆盖，随后回到甲再查第一页。另发一次同标识的重复提示，应避免重复刷新；用户不在目标社群或未打开成员页时，也无需发反查请求。
 
-Suppose the user opens community A, receives a change and starts a refresh. Before it completes, they switch to community B. A late first page for A must never replace B's directory. Verify the community, filter and mounted page when applying the response. If the user is already elsewhere when the notice arrives, the client has no visible directory to refresh. Returning to A can use its ordinary loading path.
+对账时比较最终第一页的成员与排序、回拉次数和事件去重记录。窗口是协议约定，无法据此保证在任意网络上列表一秒内更新。
 
-A useful fixture puts a join, a leave and a role assignment into one community's window. Deliver the same notification twice, add a notice for a different community and inspect the final first page against a fresh service read. Repeat with the client switching pages while the first read is in flight. Record the deduplication decision, number of fetches and final member order. A low fetch count alone would also be consistent with accidentally suppressing the last refresh.
+**核对依据**　cmty-member-online-search-and-change.md:65
 
-The two timing values describe batching behavior. Network latency, service time and scheduling still affect when the reader sees the new roster. Measure those separately before making any claim about peak capacity or end-to-end freshness.
+**适合接着讨论的问题**
+
+1. 成员事件何时要携带差量，何时只作刷新提示？
+2. 客户端如何验证防抖合并不吞掉最后一次刷新？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

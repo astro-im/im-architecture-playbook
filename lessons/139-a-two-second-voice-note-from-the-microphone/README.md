@@ -1,27 +1,32 @@
-# A two-second voice note from the microphone to the other phone
+# 发一条语音消息有多难？从录制压缩、协议升级到双端弱网播放的全链路设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A two-second voice note from the microphone to the other phone](./assets/cover-16x9.jpg)
+![发一条语音消息有多难？从录制压缩、协议升级到双端弱网播放的全链路设计](./assets/cover-16x9.jpg)
 
-A voice bubble appears on the sender's screen as soon as they release the record button. The recipient taps it and hears nothing. Three observations would narrow the search considerably. What did the browser actually record? Did object storage receive the recording? Which message did the chat service accept?
+**TL;DR**　先看服务端是否收到可用的音频引用，再查文件能否解码。Web 的录音容器会随浏览器能力改变，文件名推不出实际 MIME。
 
-## Carry the recording format through the protocol
+## 用一条 2 秒录音对齐协议
 
-AstroIM's voice message design prefers AAC audio in an M4A container. Web clients select a format their MediaRecorder supports and may fall back to Opus. The sender needs to report the MIME type of the recording it produced. A decoder on another device has little to learn from a filename that ends in .m4a if the recorder actually produced a different format.
+示例录音长 2 秒，应填 duration_ms=2000。音频地址仍占旧协议的 3 号字段，毫秒时长、MIME 和可选波形分别用 6、7、8 号。已删除的 1、2 号封存。做迁移测试时，给接收端送一条没有新字段的历史消息，单独记录气泡展示与可播放性。
 
-Consider a two-second sample. The audio URL keeps its original protocol field number, 3. Field 6 carries `duration_ms` with a value of 2000. Field 7 carries the MIME type, and field 8 can carry a waveform. Retired fields 1 and 2 stay reserved. Keep an old message in the compatibility fixtures too. A missing waveform should be easy to spot, but a missing duration needs a deliberate display rule even when the audio still plays.
+![语音消息的三组边界测试示意图](./assets/diagram-1.png)
 
-![Recording, object upload and message delivery](./assets/diagram-1.png)
+## 在哪里断网，决定该查哪一层
 
-## Locate the failure before offering a retry
+同样是一条失败气泡，在上传中断时查对象存储结果，在对象已传但提交超时时查消息记录。后者可能已经入库，不能仅根据本地超时自动重发。再让不支持 audio/mp4 的浏览器录一次，记录实际容器并从另一端播放。
 
-The file service prepares a direct upload. Once object storage confirms the upload, the sender submits the reference and duration in an IM message. Disconnect during upload and the sender has a local recording it can offer to retry. Disconnect while waiting for the message acknowledgement and the server might already have committed the message. Check its status before submitting again. Otherwise the recipient may get two bubbles for one recording.
+## 验收记录写到哪一端
 
-On receipt, download on demand. If the listener taps a second note, stop playback of the first. Listen again after reconnecting to exercise the cache. For recording boundaries, try cancelling, releasing before one second and exceeding the configured limit by one millisecond. Count uploads and message submissions, check the server's duration validation, and inspect the microphone after cancellation.
+Web 已有录音组件和发送定向测试。Flutter 真机接入录音插件、替换原生库及双端互通仍待验证。另取低于 1 秒、取消录音、上限多 1 毫秒三个输入，分别观察是否上传、是否发送、服务端时长校验是否拒绝。
 
-Web recording and submission have targeted tests. The Flutter device build still needs the recording plugin and updated native library. A convincing interoperability check sends real recordings both ways, including one from a browser without audio/mp4 support, and listens on the receiving device.
+**核对依据**　REQ-0088-语音消息全链路完善-技术设计.md
+
+**适合接着讨论的问题**
+
+1. Web 与手机语音消息怎样保证实际容器类型可解码？
+2. 上传成功但聊天发送超时要不要自动重试？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,29 +1,35 @@
-# How to tell whether an encrypted session survived a restart
+# Android 和 iOS 都重启了，加密会话怎么接着解？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![How to tell whether an encrypted session survived a restart](./assets/cover-16x9.jpg)
+![Android 和 iOS 都重启了，加密会话怎么接着解？](./assets/cover-16x9.jpg)
 
-Two chat clients can exchange messages after a restart even if they silently created a new session. A stronger test leaves a reply in flight before one process exits. Its replacement must open that reply from the existing conversation. The next outgoing message must then be readable by a fresh process at the other end.
+**TL;DR**　重新启动只是条件，能够在不重新领取预密钥的情况下解开旧会话的下一条消息才是证据。G2 的正常双端进程重启覆盖了 Android 真机与 iOS 模拟器，真实 App 进程、生产存储和崩溃一致性另验。
 
-A device identity key identifies the endpoint. It cannot by itself reconstruct the current root key, sending and receiving chains, or message counters. The session record carries that progress. A test that checks only the identity fingerprint on launch can pass even when the next queued message is unreadable.
+## 从一次正常恢复切出四个观测点
 
-![Restore session state on both ends and check the next message](./assets/diagram-1.png)
+G2 从 Android 启动一段 PQXDH 会话，经文件夹具交给 iOS 测试进程处理。iOS 解开开场密文后返回普通会话消息。Android 进程退出，新进程恢复身份、注册标识、对端身份和会话状态，解开待处理的回复并续发。iOS 也换新测试进程，重新载入状态并解开续发密文。两端进程标识发生变化，恢复阶段没有预密钥查询，记录给出了两个 iOS XCTest 阶段的通过结果。
 
-## What the G2 restart run exercised
+![两端重启继续互解](./assets/diagram-1.png)
 
-The AstroIM G2 exercise used a physical Android device, an iOS simulator, SDK bindings and files to exchange test envelopes. Android initiated a PQXDH session. The iOS test process opened the first ciphertext and generated a reply in the established session. The reply remained available while the Android process exited.
+| 观察 | 可用的验证证据 |
+| --- | --- |
+| 新进程确实开始运行 | Android 与 iOS 各记录新的进程身份，避免夹具复用旧内存。 |
+| 主题没变成一次新的首发 | 恢复阶段没有重新领取预密钥；验收还可检查消息类型与会话标识。 |
+| 两端都处理了延后到达的密文 | Android 恢复后能处理 iOS 的回复，iOS 下一进程能解开 Android 的续发。 |
+| 状态是否兼容生产端 | G2 仅用绑定及文件交换，公共 SDK 入口、真实 IM 投递、生产安全存储需独立复验。 |
 
-A fresh Android process restored the device identity, registration identifier, peer identity and session state. It decrypted the pending iOS reply and produced a follow-up. A new iOS test process loaded its own saved state and opened that follow-up. Process identifiers changed on both platforms. The restoration stages made no new prekey requests, and both iOS XCTest stages recorded successful assertions.
+## 下一步验证边界
 
-Those observations belong together. A new process identifier rules out simple reuse of the old process's memory. The delayed reply exercises state established before the restart. Successful decryption in the other direction checks the newly advanced chain, and the absence of a prekey request helps distinguish continuation from fresh setup.
+以恢复身份正常、会话文件不存在作为反例，可以检查系统是否误报成功。再加入故障窗口，分别在更新收发链之前、写入后未返回之前、成功回执之后停止进程，核对密钥状态、消息进度和待重试队列是否一起落到一致状态。针对实际 App 需要再测 Android 与 iOS 双真机、系统安全存储配置、对端身份变化后重连、已有密文的重试与乱序。选择测试密文和虚构账号，测试日志只记录消息标识与结果。
 
-## What would count as crash recovery?
+**核对依据**　《G2 验证记录》反向首发与双方进程重启小节。
 
-G2 demonstrated orderly process restart in that fixture. Its transport was a file exchange. Extending the result to a shipping app requires the public SDK entry point, real message delivery, production secure storage and two physical devices.
+**适合接着讨论的问题**
 
-For a separate failure test, keep the device identity but remove the test session record and check that recovery reports the missing state. Then interrupt a fixture before a chain update, after a write but before its acknowledgment, and after acknowledgment. Compare the ratchet position, saved message and pending retry at each boundary. The client must either recover a coherent committed state or report that it cannot continue. Record message identifiers and outcomes using disposable test accounts. That leaves enough evidence to diagnose a recovery result without retaining message bodies or keys in logs.
+1. 如何区分“重新建立了一段可用会话”和“旧会话在进程退出后继续可用”？
+2. 棘轮状态和消息队列若分开落库，在哪些中断点必须联动验收？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

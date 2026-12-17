@@ -1,27 +1,33 @@
-# The fourth sentence belongs in the third bubble
+# 同一份模型回复怎样拆成多条聊天气泡，又保持原意？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The fourth sentence belongs in the third bubble](./assets/cover-16x9.jpg)
+![同一份模型回复怎样拆成多条聊天气泡，又保持原意？](./assets/cover-16x9.jpg)
 
-A meeting assistant sends four short instructions. The screen shows three bubbles. A designer sees the expected bubble count and closes the ticket. The organizer, however, never sees the last instruction asking them to confirm the meeting place. A count can be correct whether the formatter merged the final two instructions or silently discarded one.
+**TL;DR**　将文本清理、分段和渲染分开记录，第四段合并后仍要可读。
 
-## Keep a copy of the cleaned reply
+## 把全文、片段数组和屏幕气泡分别断言
 
-The output pipeline produces a cleaned full text and can also produce the segments that chat will display. Those outputs serve different readers. Another feature may consume a whole response while a conversation view uses multiple bubbles to pace an exchange. A period in a filename or a numbered list item gives very little information about whether the assistant intended a new bubble.
+为四段输入使用四个互不重复的词。聊天模式下断言片段上限为三，末项包含第四个词；摘要模式断言只有一段。分别检查格式标记被清理、需要保留的普通表达存在。仅检查气泡数量，会漏掉末段文字被截断的回归。
 
-Chat mode recognizes an agreed separator. In the existing AstroIM test, four explicitly separated pieces produce at most three display segments. The fourth piece joins the third one. Summary mode keeps the result in a single segment. Both paths can remove Markdown bold markers while preserving the text they enclosed. A meeting time written in bold must survive as a time after formatting has been cleaned.
+![模型回复与聊天气泡](./assets/diagram-1.png)
 
-![How cleaned model output becomes chat bubbles or a single summary](./assets/diagram-1.png)
+## 末句丢在清理、分段还是渲染
 
-## Pick an ending you can search for
+服务端清理输出后，查看客户端实际接收的片段。若数组有末句而界面没有，去查渲染和更新标识；若清理后的全文已经缺字，则回到输出处理定位。分隔符出现在用户粘贴的普通内容中也值得另建用例，避免把每一个字面分隔符都理解成产品意图。
 
-Give each of the four pieces a distinct detail. The first names the meeting, the second mentions the time, the third names the organizer and the fourth reads “Please confirm the location.” Inspect the cleaned text first, then the returned segment array. The third segment must still contain the request to confirm the location. Finally inspect what the client drew. If the array contains the request but the screen lacks it, look at rendering and updates. If the cleaned text already lost it, changing the bubble layout cannot bring it back.
+| 验证动作 | 观察结果或验收条件 |
+|---|---|
+| 用约定分隔符连接四句，在尾句写“集合地点” | 聊天模式产生三个片段，第三段包含“集合地点”。 |
+| 用粗体标出摘要中的集合时间 | 摘要保持单段；时间保留，粗体标记清除。 |
 
-Content cleanup needs similarly narrow assertions. One test distinguishes a specifically prohibited expression from a general piece of style guidance. A phrase mentioned in stylistic advice can be perfectly valid content. Removing it wherever it occurs would turn a writing preference into a destructive filter.
+依据《PersonaAndPipelineTest》。
 
-Try the same meeting details as a summary, with the time in bold. Expect one readable block and an intact time. A separate fixture could paste the literal chat separator as ordinary content and exercise whatever escaping policy the interface supports. The existing tests cover text transformations. Delivery acknowledgments and the delay between visible bubbles need observations farther along the message path.
+## 可继续讨论的问题
+
+- 如何区分明确禁词和不应逐字删除的风格要求？
+- 为什么不能直接按句号决定消息气泡数量？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,29 +1,33 @@
-# Three kinds of update can arrive on the same chat connection
+# 在线状态和多端通知为什么能共用一条下行链路？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Three kinds of update can arrive on the same chat connection](./assets/cover-16x9.jpg)
+![在线状态和多端通知为什么能共用一条下行链路？](./assets/cover-16x9.jpg)
 
-A desktop app queries a contact's status. A moment later the contact comes online, and the same user's phone sends a chat message that needs to appear on the desktop. Three inbound publications can arrive close together. One belongs to a pending query, one changes a contact badge and one updates message history. Counting publications tells you little about whether any of the three reached the right destination.
+**TL;DR**　presence 的 subscribe、query 等是各有 Protobuf 请求与返回类型的业务命令。设备同步另按目标用户和源通道选择目的设备，随后才复用连接进行下行。
 
-## A presence subscription is an application operation
+## 给同一台设备交错送入三种工作
 
-The JS client can express interest in a contact with a `presence/subscribe` command and a Protobuf request body. The service applies its business checks and records the subscription. The command's reply can establish that registration succeeded. A later status change arrives as a separate event for the registered listener. A one-time query has its own correlation ID and should settle the caller that requested the current state.
+让设备甲订阅联系人乙的在线变化，再发出一次状态查询。与此同时，让同账号的另一设备产生一次同步事件。观测查询回调、状态事件监听、同步消息处理各收到什么，而非只记录“收到三个 PUBLISH”。
 
-This distinction matters at startup. A screen that receives the first query result can display a valid status and still fail to show any subsequent change if its subscription never took effect. Observe the subscription outcome, the query reply and the event callback individually.
+订阅关系用于判断哪些观察者关心状态变化；设备范围则决定同步副本交给谁。验收需再分别覆盖取消订阅，以及同步排除源通道的条件。只验证接入层成功写出，无法确认应用选择了正确的回调或接收设备。
 
-![Presence subscriptions, query replies and device synchronization over a shared connection](./assets/diagram-1.png)
+![在线订阅和设备同步共用连接，客户端凭什么分清的原理图](./assets/diagram-1.png)
 
-## Select the device before selecting the callback
+## 对照用例与期望结果
 
-A message sent from the user's phone belongs to another delivery decision. The service chooses eligible sessions for the same account and can exclude the originating channel under its device-sync rule. The desktop receives the synchronization event over its existing connection. The event's type and fields route it into message handling. The contact whose presence the desktop follows has no role in selecting the destination for this message.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 订阅确认 | 收到等待中的业务响应，记录监听的演示用户 | 确定订阅命令是否成功执行 |
+| 在线状态变化 | 入站事件进在线状态处理，未完成请求保持各自状态 | 主动更新和查询回包互不串用 |
+| 另一设备发送消息 | 目标为同账号的另一在线设备，定位对应消息类型和 ID | 分发规则与在线状态的订阅范围分别验收 |
 
-On a deployment with multiple gateway nodes, look for the selected device and node in the routing record. Seeing that a gateway wrote some bytes does not establish that the desktop received a sync copy or that the phone avoided a redundant echo.
+## 可承接的讨论
 
-## Make the three events interleave
-
-Use two devices for one test account and a separate contact. Subscribe on the desktop, issue a query there and send a message on the phone. Change the contact's presence while the query is pending. Verify the query settles once, the presence listener receives its own update and the desktop history contains the phone's message with the expected ID. Then unsubscribe and repeat the status change, allowing for any events already in flight. Check subscription restoration separately after reconnect according to that SDK version's contract.
+- 在线状态查询回包与主动通知在 SDK 里怎样分流？
+- 断线重连后，哪些在线状态订阅需要恢复？
+- 同账号设备同步如何避免回到原始发送通道？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

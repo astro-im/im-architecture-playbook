@@ -1,31 +1,33 @@
-# A two-account smoke test for chat recovery
+# 健康检查变绿，怎样证明双账号收发和历史补齐都已恢复？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A two-account smoke test for chat recovery](./assets/cover-16x9.jpg)
+![健康检查变绿，怎样证明双账号收发和历史补齐都已恢复？](./assets/cover-16x9.jpg)
 
-The health endpoint is green again. A phone that remained connected throughout the incident can still send. Before restoring traffic, try a fresh session through the repaired entry point. The old socket and the health probe exercised different paths from the one a returning user will take. Two test accounts and three identifiable messages are enough to check the difference.
+**TL;DR** 用两个独立账号覆盖普通实时下行和离线后补拉，再把结果按稳定消息标识对齐。探活先提供运行信号，签收需要业务证据。
 
-![Paired accounts, matched message IDs and recovery of an offline message](./assets/diagram-1.png)
+![双账号恢复验收：认证、收发、离线补齐与对账](./assets/diagram-1.png)
 
-## Establish a clean starting point
+## 从就绪探针一直验到离线缺口
 
-Use independent accounts A and B in a pre-created private test conversation. Give the run an anonymous identifier and assign a distinct message ID to each synthetic send. Record the entry point and observation window. This makes it possible to tell a delayed message from an earlier rehearsal apart from a successful current send.
+本地运行记录列了三层成功证据。健康探针返回成功表示服务能响应，导航返回登录方式验证导航至应用的 RPC，两账号见到对方消息且刷新后仍有历史才覆盖基本聊天。要验离线补齐，再引入一个只在乙离线期间发送的标识。
 
-Check the basic probe, then ask the navigation service for the available login method. Its response exercises the call to the application service. Authenticate both clients through the intended entry point. If a client succeeds only by reusing an existing connection elsewhere, record that result separately and keep fresh authentication open as an outstanding check.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 基础就绪 | 导航及接入状态、用户认证分开查 | 不能用访问到健康页代替登录 |
+| 实时互发 | 双方收件列表关联合成消息标识 | 发送方回执不能独证收件 |
+| 断线补齐 | 重连重新打开原会话读取缺片 | 避免只看恢复后新到消息 |
 
-## Make the live test go both ways
+## 如何在测试环境复核
 
-Send the first message from A to B. Record its ID and count appearances in B's conversation. Send the second message from B to A and collect the same evidence on A. A sender acknowledgment gives you a timestamp to compare with the recipient observation. Counting received copies also catches duplicate display. Reopen the conversation and check that each expected message remains in history.
+1. 甲乙各发一个带不同标识的测试消息，记录接收端出现次数，再重新打开会话确认历史。两方向分别签收。
+2. 乙断线后，甲发第三个标识。乙认证重连后等待约定窗口并刷新，列出未收到项和重复项；时间窗内无法确认的标记待定。
 
-One direction can work while the other fails. Preserve each pair of sender and recipient observations so the incident record identifies the affected direction and stage.
+## 可继续讨论的问题
 
-## Introduce a gap on purpose
-
-Disconnect B. Only after B is offline, send a third distinct message from A. Reconnect and authenticate B, reopen the original conversation and allow the agreed catch-up interval. Check that the third message appears once in the expected position relative to the earlier two. A fresh message delivered after reconnection would leave this offline interval untested.
-
-Record missing IDs, duplicate appearances and any outcome still pending at the deadline. The result identifies the entry point, account pair and window for which authentication, live delivery and offline recovery were observed. That is a concrete basis for the release decision and a reproducible starting point if one stage fails again.
+- 如何约束双账号冒烟不影响公开群和真实用户？
+- 有多少种常见恢复路径可以共用同一套检查？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

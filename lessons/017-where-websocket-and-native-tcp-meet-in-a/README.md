@@ -1,31 +1,33 @@
-# Where WebSocket and native TCP meet in a messaging gateway
+# 同一入口怎么同时接 TCP / WebSocket / MQTT？IM 多协议智能连接路由拆解
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Where WebSocket and native TCP meet in a messaging gateway](./assets/cover-16x9.jpg)
+![同一入口怎么同时接 TCP / WebSocket / MQTT？IM 多协议智能连接路由拆解](./assets/cover-16x9.jpg)
 
-A browser shows a successful WebSocket handshake. A native client on the same account can send messages. The browser still cannot send its first request. Saying “both clients use MQTT” tells you where the investigation might converge, but there are several browser-only steps before either client reaches the common decoder.
+**TL;DR**　两个接入初始化器最终都进入 MQTT 处理阶段。浏览器要先经过 WebSocket 适配，握手完成、协议报文解码和业务会话就绪需要三份独立证据。
 
-## Find the first comparable observation
+## 沿两个初始化器找同一个观测点
 
-On the native path, the TCP initializer presents bytes from the stream to the MQTT codec. On the browser path, the WebSocket initializer first establishes the WebSocket connection. Its adapter extracts the application bytes from binary frames and hands them to the MQTT decoder. A successful upgrade is a useful observation about the first stage. It leaves open the questions of whether valid MQTT bytes arrived and whether the messaging session authenticated.
+从原生端送一条正常 PUBLISH，观察 TcpServerInitializer 下的 MQTT 解码输出。浏览器则先完成 WebSocket 握手，WebSocketMqttCodec 取出二进制帧内容后，再观察 MqttDecoder 输出。两处比较类型和 Topic 时，已经坐在同一协议层。
 
-For example, trace one ordinary PUBLISH from each client. The native trace should show a decoded packet after stream input. The browser trace should include an intervening binary-frame adaptation step. The first useful common observation is the decoder's output, where both traces can name the same packet type and business topic.
+两次请求各自使用自己的业务关联号。对照输出对象的类型、目标和方法，再看业务回包能否回到相应调用。若浏览器只有握手成功记录，应继续核对是否进了帧适配；若两边都已解出 PUBLISH，才有依据转向业务路由。监听端口按部署配置另查。
 
-![Transport-specific initializers converge on MQTT decoding and business routing](./assets/diagram-1.png)
+![TCP 与 WebSocket 共用 MQTT 处理器，怎么逐段验收的原理图](./assets/diagram-1.png)
 
-## Follow the request into the application
+## 对照用例与期望结果
 
-The gateway can now select the appropriate handler for connection control or publication. For a PUBLISH, the topic and associated metadata identify the applicable business route. Where that route specifies Protobuf, the business handler interprets the payload against its schema. Authentication, request routing and reply correlation retain their own conditions even when the two carriers converge on the same handler.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 浏览器在 WebSocket 入口登录 | 保留承载建立、业务会话就绪两条记录 | 两个阶段均可独立复核 |
+| 原生端在 TCP 入口登录 | 通过公共 MQTT 解析并进入认证处理 | 从 TCP 日志跟到同类业务结果 |
+| 两边发同类业务请求 | 分别找到 PUBLISH、Topic 和业务回包 | 验证两条入口的业务行为能对照 |
 
-Give each client's test operation a distinct correlation ID. Follow it from the first valid decoded PUBLISH to the selected method and back to the originating caller. Compare the decoded topic, method and business outcome across the two traces. The framing and transport timestamps can legitimately differ.
+## 可承接的讨论
 
-## Narrow the incident before changing either client
-
-If the browser stops at the upgrade, inspect its binary-frame adapter and the MQTT decoder's input. If it produces the same decoded packet as the native client, compare session readiness and the selected route next. Maintain separate measures for transport establishment, authenticated readiness and first successful request. Combining them would allow a browser that only completes the upgrade to look healthy.
-
-Two different initializers establish the code-level architecture. Whether their traffic enters through one public port, multiple listeners or an upstream routing proxy is a deployment question that requires its own evidence.
+- 业务接入成功时，你们日志里会记录哪几个阶段？
+- 你如何从两类客户端拿到可对照的测试结果？
+- 哪些差异归承载适配，哪些归业务解码？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

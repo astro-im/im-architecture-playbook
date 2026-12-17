@@ -1,29 +1,33 @@
-# A PUBACK arrived. Why did the chat send still fail?
+# 发送侧看见 PUBACK，接收方已经看到消息了吗？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A PUBACK arrived. Why did the chat send still fail?](./assets/cover-16x9.jpg)
+![发送侧看见 PUBACK，接收方已经看到消息了吗？](./assets/cover-16x9.jpg)
 
-The trace for an outgoing message has two entries a few milliseconds apart. The gateway acknowledges the MQTT publication, then the messaging service rejects the send. If the UI changes the bubble to “sent” at the first entry, the second looks like a contradiction. The two responses actually describe different decisions by different components.
+**TL;DR**　QoS 1 的 PUBACK 按 Packet Identifier 关联本次传输。业务请求结果要看业务关联号，阅读状态还要在对应用户和会话下取证。
 
-## Follow the acknowledgement to its peer
+## 做两次业务，不把任何一张回执当另一张
 
-For a QoS 1 PUBLISH, the sender uses the Packet Identifier to match PUBACK to the current MQTT exchange. In this gateway, QoS handling can acknowledge the incoming publication before the downstream business handler finishes. A successful transport exchange can coexist with a business refusal, for example when an authenticated account no longer has permission to send to the conversation. The transport peer can only report the result defined for that hop.
+受控场景一是合法连接发送一个业务上不满足条件的请求。网关可以已经回了 PUBACK，业务仍返回错误。场景二让发送业务成功、接收端保持离线：先存下发送侧证据，等接收设备上线后，再记录它何时拿到正文、何时产生阅读进度。
 
-QoS 1 can involve duplicate delivery. Assign a stable business message identity when repeated attempts should refer to the same send. Packet identifiers have a shorter scope and can be reused across exchanges. Comparing them across devices or reconnects is a poor way to count distinct chat messages.
+MqttQOSHandler 在 QoS 1 分支发传输确认，业务失败路径不会把这张已发出的传输确认变成已读。把网关记录按包标识配对，把发送器结果按请求标识配对，并给接收者的阅读进度单独建记录。两个设备上的事件时钟可能有偏差，关联身份比同秒出现更可靠。
 
-![Transport acknowledgement, business response and recipient-side evidence](./assets/diagram-1.png)
+![MQTT PUBACK、业务回复和已读事件怎样各自对账的原理图](./assets/diagram-1.png)
 
-## Decide which event moves each UI state
+## 对照用例与期望结果
 
-The messaging handler checks the operation's domain rules and returns acceptance or a business error. The SDK looks up the waiting request with its application correlation ID. Use that result for the outgoing state the application defines as accepted. If durable storage is an independently asynchronous step, establish where that commit is observed before exposing a stronger guarantee.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 连接层收到 PUBACK | 回执携带当前连接使用的 Packet Identifier | 更新这次 MQTT 交换状态 |
+| 收到业务拒绝或接受 | SDK 按请求关联 ID 完成失败或成功回调 | 为发件框提供业务结果 |
+| 收件设备检查历史和阅读进度 | 消息正文出现后，可以进一步找到独立阅读状态 | 区分收到和读过 |
 
-The recipient device may be offline for the entire send. It can later obtain the body from synchronization or history and record that fact against the message's durable identity. A read marker requires its own conversation and reader context. A phone that has stored a message while another conversation is open can provide evidence of receipt without any accompanying read event.
+## 可承接的讨论
 
-## Run two sends with different outcomes
-
-First, issue a correctly formed request from an authenticated test account for which a normal business rule denies sending. Pair the transport response by packet ID and the business refusal by request ID. Next, permit the send while keeping the recipient offline. Capture acceptance, reconnect the recipient, load history and finally open the conversation to advance reading progress. Record which component observed each event. Matching identities across the traces is more reliable than lining up wall clocks from separate devices.
+- 你们的 SDK 日志如何区分 PUBACK 与业务回包？
+- 遇到 QoS 1 重发有什么业务字段帮助去重？
+- 产品是否在界面上区分设备收到与用户读过？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

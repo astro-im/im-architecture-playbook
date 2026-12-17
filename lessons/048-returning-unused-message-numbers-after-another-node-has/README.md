@@ -1,27 +1,30 @@
-# Returning Unused Message Numbers After Another Node Has Leased a Range
+# 跨进程写消息时如何租一段序号，节点退出时余号怎么办？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Returning Unused Message Numbers After Another Node Has Leased a Range](./assets/cover-16x9.jpg)
+![跨进程写消息时如何租一段序号，节点退出时余号怎么办？](./assets/cover-16x9.jpg)
 
-Node A leases 101 through 104 for a conversation. It writes two messages and prepares to shut down. In the meantime, node B leases 105 through 108. If A now sets the global next number back to 103, a future allocator could walk straight into B's range. Knowing which numbers A used is only half the information needed to return the rest.
+**TL;DR**　数据库记录 next_seq 与版本，按应用及会话原子分配一段互斥编号。优雅停机可以尝试回收尾号；另一节点续租后版本变化，旧持有者再操作时应更新零行。
 
-## What the database allocates
+## 从一行数值开始
 
-AstroIM's sequence allocator keeps a PostgreSQL row scoped to the application and conversation. The row holds a next sequence and a version. Suppose it starts at 101, version 7. An atomic update reserves four positions and returns the new next value, 105, with version 8. From that result A obtains the inclusive range 101 through 104. Four is the example's lease size. Deployed range lengths are configurable.
+假设 next_seq 为 101、版本为 7，示例段长为 4。节点甲一次 UPDATE 后得到 next_seq=105、版本 8，返回闭区间 101 到 104。该 SQL 直接用更新后的数值计算区间两端。已有租赁行不必先查出值再由调用者相加；初次建租赁行时，调用方则可把历史最大序号作为种子，防止给已有消息再分同一号码。
 
-Each send can now take a position locally until A exhausts the range. That reduces database calls on the allocation path. When the lease row is first created for an existing conversation, the allocator can use the high sequence in stored history as a seed to avoid issuing an occupied position.
+![同一号段在两种版本下的归还结果](./assets/diagram-1.png)
 
-![Allocating a versioned range and conditionally returning its unused tail](./assets/diagram-1.png)
+## 构造两个互斥的退出时机
 
-## Compare the version when releasing the tail
+甲用完 101、102，交回的起点是 103。若当前版本仍为 8，且 103 小于记录上的 next_seq，符合条件的更新可把它改回 103 并递增版本。若乙已拿走 105 到 108，此时数据库记录为 109、版本 9，甲带版本 8 发起同一请求就匹配不到行。重新执行甲的陈旧归还请求也不能压低游标。
 
-A consumes 101 and 102, so its first unused number is 103. While version 8 is still current and 103 is below the recorded next value, a conditional update can move the tail to 103 and increment the version. Run a second scenario in which B completes its allocation first. The row now holds 109 at version 9. A's return request includes version 8 and updates zero rows. Repeating that stale request cannot rewind the allocator.
+## 区间互斥和消息持久化分别验
 
-This is a graceful shutdown optimization. A terminated process may never issue the return at all. Its unused 103 and 104 can remain gaps, even though no two live leases overlap. B may also commit message 105 before A commits 102. A sequence reservation and a message body reaching PostgreSQL are distinct events.
+用两个独立连接并发租同一会话，保存每次 RETURNING 的区间与版本，断言区间不交叠。再构造乙先写自己段内消息、甲稍后才提交的顺序，观察正文出现时刻与编号顺序的区别。最后在独立演示数据上终止甲而不执行退出回调；空出的 103、104 可以一直存在。尾号优化依赖优雅退出，读取侧仍需明确定义遇到缺号时怎么翻页。
 
-Test those properties with two independent database connections. Save the ranges and versions returned by concurrent allocations and check them for overlap. Then delay A's message write until B has committed. Observe commit order directly. Finally, stop A without its shutdown callback and inspect how the history reader handles the abandoned positions. Each observation answers a different question about the same four numbers.
+## 讨论
+
+- 在什么时机比较版本才能防止归还覆盖另一份租约？
+- 如何同时验证唯一编号和允许提交乱序这两个条件？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

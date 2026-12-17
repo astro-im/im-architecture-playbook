@@ -1,27 +1,30 @@
-# What happens to an open form when a community is disabled?
+# 创建或加入途中社群停用，旧页面和邀请还有效吗？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What happens to an open form when a community is disabled?](./assets/cover-16x9.jpg)
+![创建或加入途中社群停用，旧页面和邀请还有效吗？](./assets/cover-16x9.jpg)
 
-A user is one click away from creating a community. Meanwhile an administrator disables the topic the user selected. Elsewhere, a member has an old invitation to a community that has itself been disabled. Both users have a page on screen that was valid when it loaded. One has an invalid choice on a form. The other has a destination that can no longer accept new activity.
+**TL;DR**　主题停用在创建时拒绝新社群；整社群停用影响原有入口与发送。Web 已有两组验收，区分对象标识就能避免把一种失败解释成另一种。
 
-## A topic can disappear between selection and confirmation
+## 交错一，主题失效时表单仍开着
 
-In a web acceptance check for AstroIM, the creator selected an enabled topic and paused on the confirmation screen. An administrator disabled the topic. On submission the service returned a specific “community topic disabled” result. The form became usable again, and going back preserved the community name and description. A database check found no newly created community with that name. Existing communities kept the historical topic label even though new communities could no longer select it.
+先在向导里选一个启用主题，到确认页后由管理者停用这个主题，再提交。已记录的真实响应是“社群主题已停用”，页面恢复可提交，返回第一步时名称和简介仍在，数据库没有新增同名社群。另一个场景是请求已写出却等不到回包，这时只能再查已加入列表确认结果，不能按超时直接判断创建失败。
 
-That test has a definitive service response. A timeout after submission presents a different recovery problem because creation may already have succeeded. Consult the user's joined-community list before inviting them to submit again. A spinner or a missing acknowledgement cannot settle the persistence question.
+![社群停用了，旧邀请还能打开吗？的机制示意](./assets/diagram-1.png)
 
-![Disabled topic during creation and disabled community on existing pages](./assets/diagram-1.png)
+## 交错二，旧邀请和历史文字页遇到社群停用
 
-## Keep the old invitation and conversation intelligible
+邀请页在资料已显示停用时直接终止加入。若加入已经发出，保留服务端回报的具体原因。深链首次进入时能显示停用说明；已经打开的文字频道收到停用状态或发送被拒时留在原页、收起输入。原会话数据保留，缺少社群编号的侧栏行也不能凭外观批量删掉。
 
-For an entirely disabled community, a new visit through an old link can display the disabled status as soon as community details arrive. An invitation page that already knows the status can stop a join before sending a request. If the state changes during submission, present the specific reason returned by the service. The discovery page dropping a community from its results says little about what happens to somebody holding an invitation.
+验收记录应分列对象、提交是否发出、持久化结果和实际界面。Web 的证据支持上述行为，不能拿来代替其他端验收。
 
-Someone already in a text channel has context worth preserving. When refreshed details or a rejected send reveal the disabled state, the web page stays in place and closes the composer. Existing conversation history remains available under its own read rules. Clearing sidebar entries based on appearance would risk removing unrelated rows, particularly where a row lacks a community identifier.
+**核对依据**　已实现.md:26
 
-The web records cover the topic change during creation and the disabled-community behavior for existing entry points and pages. To reproduce them, record the changed object's ID, whether submission was actually sent, the stored result and the page left on screen. Running those interleavings on an installed application still requires acceptance evidence from that client.
+**适合接着讨论的问题**
+
+1. 社群停用应如何区分入口、内容和发言？
+2. 为什么旧会话列表不能按页面猜测直接过滤？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,27 +1,33 @@
-# A phone takes over an agent session. Can the desktop's old approval still run?
+# 手机和电脑同时打开同一个 Agent，会话控制权怎么交接？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A phone takes over an agent session. Can the desktop's old approval still run?](./assets/cover-16x9.jpg)
+![手机和电脑同时打开同一个 Agent，会话控制权怎么交接？](./assets/cover-16x9.jpg)
 
-A user clicks Approve on a desktop just as it drops offline. They open the same agent session on a phone and take control. Then the desktop recovers and its queued approval finally reaches the server. The desktop really did send the request first. At the time the server can act on it, someone else holds the controls.
+**TL;DR**　这项交接协议仍在预研。事件序号用于补读，租约和代际约束写入，幂等标识关联动作重试。
 
-AstroIM's proposed cross-device handoff protocol treats that ordering as a server decision. It is an exploratory design. The following scenario specifies what a future implementation would have to demonstrate at the executor as well as on the two screens.
+## 把只读订阅与可写租约放到两套状态里
 
-## Give a session a current controller
+预研设计用节点标识定位运行端，用会话标识定位任务。控制请求携带租约和 epoch。手机取得新一代租约时，服务端应拒绝前一代请求；事件流按序号恢复，断线设备恢复查看并不会重新取得控制权。
 
-Device registration identifies the connected node. Session routing locates the running task. A control lease determines which device can send, approve or stop work on that task right now. An observer can subscribe to progress without holding that lease. A single “device online” flag cannot express the desktop's ability to read an outcome that it no longer has permission to change.
+![跨设备会话控制权](./assets/diagram-1.png)
 
-The proposal keeps a lease owner, an epoch and an expiry for the session. Give the desktop epoch seven. After the phone takes over, give it epoch eight. A write carries its lease information and epoch so the server can check current authority before passing an action to the executor. The delayed desktop approval belongs to epoch seven even if it arrives a millisecond after the new lease began.
+## 让上代审批晚于接管到达
 
-![Lease generation and event replay during a device handoff](./assets/diagram-1.png)
+建一条可人工推进的时间线：电脑持有代际七、手机接管代际八、电脑旧请求送达、手机当前请求送达。记录两次判定及实际执行次数。再让同一个有效请求重试一次，用幂等标识检查重复执行。这个实验要等实现具备租约校验后才能作为验收结果。
 
-## Three identifiers answer three different questions
+| 验证动作 | 观察结果或验收条件 |
+|---|---|
+| 保留旧代际审批，在手机接管后送达 | 预期服务端拒绝旧写，执行端没有副作用。 |
+| 新代际的同一动作重复送达 | 预期按幂等标识只执行一次，旧端可只读订阅。 |
 
-An epoch tells the server which generation issued a write. An event sequence tells a reconnecting viewer how far it has read. An idempotency key lets the server recognize another delivery of the same action. Replaying all missed events on the desktop can bring its screen up to date. That replay gives the desktop no new lease. Conversely, an action from the current lease could still arrive twice and needs deduplication.
+依据《03-技术路径》。
 
-Set up two simulated devices and hold back the epoch-seven approval. Grant epoch eight, release the delayed request, then submit the phone's approval twice with the same idempotency key. Record each server decision and count the actions that reached the executor. Expect the stale approval to have no effect and the phone's two deliveries to cause one action. Finally, disconnect the phone, let its lease expire, and test a new application for control. These are prospective acceptance checks for handoff and recovery. A screen that says “You have control” verifies only what the interface displayed.
+## 可继续讨论的问题
+
+- 为什么一个在线状态无法代表会话写权限？
+- 网络分区后怎样让观察者恢复进度又避免两端同时写入？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

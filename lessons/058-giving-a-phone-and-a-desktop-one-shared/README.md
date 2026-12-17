@@ -1,27 +1,37 @@
-# Giving a phone and a desktop one shared operation quota
+# 同一用户连到不同节点，限流额度如何共用？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Giving a phone and a desktop one shared operation quota](./assets/cover-16x9.jpg)
+![同一用户连到不同节点，限流额度如何共用？](./assets/cover-16x9.jpg)
 
-A user edits a conversation from a phone and a desktop. The phone is connected to gateway A and the desktop to gateway B. If each gateway keeps its own allowance, the amount of work the account can do changes with the placement of its connections. From the user's perspective it is one account performing one operation in one application.
+**TL;DR** 限流主体是应用内业务身份，规则按操作分开。跨节点一致性靠相同作用域与共享检查，除了拒绝率也要记录共享依赖故障。
 
-## Write down the identity of an allowance
+![双节点按相同业务维度检查共享额度](./assets/diagram-1.png)
 
-Decide which dimensions belong in the rule. In this case the application, user and type of operation identify the intended scope. Reconnecting on another device preserves that business identity. An unrelated action in the same application or the same user identifier in another application may have its own rule. Spell out those boundaries before interpreting a denial as evidence of cross-tenant interference.
+## 关键路径与边界
 
-![Two gateways checking one application, user and operation quota](./assets/diagram-1.png)
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 用户跨节点 | 相同应用、用户、操作进入同一业务限额 | 连接 ID 变化不生成新的用户额度 |
+| 应用和操作隔离 | 选择不同应用或不同操作验证其作用域 | 不能从两个并行请求失败推定串租户 |
+| 共享组件故障 | 记录独立错误与所选故障策略 | 不能把存储失败当作用户达限 |
 
-Both instances must apply the same rule to the same scope in the shared Redis-backed limiter. Splitting the decision into an application-side read and a later increment opens a race. If one unit remains, two threads might see the same remainder and both act on it. Keeping the shared admission decision together gives concurrent calls a common account of what has been spent. Connection identifiers remain useful for diagnosis without becoming part of the business quota.
+测试使用授权的合成用户和很低的测试额度，两端各发少量标准操作，只核对加总是否遵守配置与隔离边界。不从单节点单测外推出生产集群容量。
 
-## Reconcile the two gateways' records
+## 可复查的验收用例
 
-Set a small allowance on an isolated test application. Use one synthetic account on two test entry points and issue a few concurrent ordinary actions of the same type within the configured accounting interval. Count accepted operations across both gateways. Compare that combined count with the configured allowance and inspect the individual outcomes. One gateway can legitimately admit more than the other.
+1. **同一个用户双接入**。让两个测试入口使用同一租户和用户，以并发调用同一个设定低额度的业务动作。预期总准入次数遵守共同的测试额度，两个入口不会分别给足。
+2. **跨作用域对照**。改其中一端为另一个测试应用或不同的受控动作，使用同样的调用数量。预期两组行为符合各自作用域，合计可从记录解释。
 
-Repeat with a distinct application on one side and, separately, with a distinct action type. Write down the expected scope before each run. The resulting totals should be explainable by those rules. Record attempted actions, policy denials and errors from the limiter separately. A storage timeout is an infrastructure outcome. Check that its handling matches the deployment's configured failure policy.
+仓库回归能证明频率限制采用共享组件的实现路径。两套服务部署后真实凭据一致性和故障时的产品表现仍需环境验收。
 
-Regression coverage establishes that the frequency check uses the shared component. A two-gateway test in the intended environment verifies what unit tests cannot see, including whether both processes actually reach the intended backing service with compatible settings.
+实现依据：DefaultLimitServiceTest.java:80。
+
+## 可继续讨论的问题
+
+- 用户更换设备后哪些额度应该继承？
+- 如何从告警区分业务正常触发限额和限流依赖报错？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

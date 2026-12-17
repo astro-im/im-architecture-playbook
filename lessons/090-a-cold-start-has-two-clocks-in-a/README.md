@@ -1,33 +1,32 @@
-# A cold start has two clocks in a chat app
+# 杀掉 App 重开怎么 0.2 秒秒开聊？C++ SDK 持久化登录与本地存储重连恢复设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A cold start has two clocks in a chat app](./assets/cover-16x9.jpg)
+![杀掉 App 重开怎么 0.2 秒秒开聊？C++ SDK 持久化登录与本地存储重连恢复设计](./assets/cover-16x9.jpg)
 
-Kill the app, reopen it with the network off and look for yesterday's messages. Now turn the network on and send a new one. The first action reads a local database. The second needs a connection that the service has authenticated for this user. One spinner for both makes it difficult to tell which part of startup needs work.
+**TL;DR**　原生 SDK 的数据库和应用安全存储解决不同的持久化问题。安全连接建立只说明传输可用，凭证刷新只返回新凭证，业务认证成功才允许继续身份相关的补拉。
 
-**TL;DR** Measure local readability and authenticated readiness independently. Each depends on different persisted state and can fail on its own.
+## 从三个初始条件出发
 
-## Open the right user's database
+同一用户有文件库且凭证有效，核对恢复后的会话行和历史；文件库在、凭证需刷新，检查先保存刷新结果，再认证；文件库属于另一账号，验证新账号始终看不到旧行。各次使用相同安装包，记录是否冷进程和是否真的切过账号。
 
-The native SDK accepts an application data directory before initialization. The Android host supplies it because the native library does not own the application's Context. Scope the user database to the environment, application and account. Signing back into a test account should never expose the previous account's conversation rows, even briefly during startup.
+![冷启动恢复身份](./assets/diagram-1.png)
 
-A process can close its connection while leaving the database intact. An older version that kept messages only in memory has no file to migrate after process death. In that case a fresh history sync can recover only the messages the service still retains.
+图中画出冷启动时需要刷新的分支，后续身份认证成功才可以恢复业务同步。
 
-![Local history and authentication during a cold start](./assets/diagram-1.png)
+## 确定哪些失败可恢复
 
-## Restore the identity behind the connection
+网络失败时保留可重试的凭证；服务端明确撤销或禁止登录时结束这份会话。注销后到达的旧认证结果要按世代丢弃。正式认证成功前不可补业务数据，刷新响应也不应触发“在线”。只记录阶段与结果，不记录凭证内容。
 
-The in-memory session disappears with the process. The app reads the credentials associated with the current environment and device from platform secure storage. When they need refreshing, persist the replacement before starting authentication. Authentication binds the connection to the user. Only then should account-specific synchronization resume.
+## 保留发送任务的边界
 
-Distinguish a network interruption, which can leave a credential usable for another attempt, from an explicit revocation that ends the session. Tag an outstanding authentication attempt with its session generation so a late success after logout cannot restore the old user. A network handover while the process is still alive follows the SDK's reconnect path. Starting another login loop from the page introduces a second owner for recovery.
+进程退出后内存里的重试定时器消失。开库时有服务端序号的记录保持已发，仍在 queued、sending 且缺少确认的记录进入失败态，交由显式重发处理。回归既要量缓存首显，也要检查没有把未确认消息误显示成成功。真机强杀与服务端被踢仍须按对应版本验收。
 
-## Check what happened to pending sends
+## 可以继续讨论的问题
 
-A retry timer in memory disappears too. On reopening the store, a record with a server sequence stays sent. An unconfirmed record left queued or sending enters a failed state for explicit retry under this recovery contract. Check what the user sees for both records before attempting another send.
-
-Record the time to the first readable cached message and the time to successful authentication. Repeat with an empty store, an expired credential and a different account. Report the device and starting conditions with any timing claim. A fast cached screen is meaningful even when the network is unavailable.
+- 刷新成功以后为什么还要认证？
+- 进程重启后，怎样区分待重发消息和已经发出的消息？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

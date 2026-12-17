@@ -1,25 +1,32 @@
-# What happens to chat latency when the keyword list changes?
+# 百万并发聊天如何毫秒级过滤敏感词？AC 自动机 vs DFA 工程对比与热更新
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What happens to chat latency when the keyword list changes?](./assets/cover-16x9.jpg)
+![百万并发聊天如何毫秒级过滤敏感词？AC 自动机 vs DFA 工程对比与热更新](./assets/cover-16x9.jpg)
 
-A moderator adds two terms to a dictionary while chats are arriving. A benchmark times one scan of 1,000 characters against 10,000 terms. That experiment tells you how long one matcher took on its input. To answer the moderator's question, also measure how long the new index takes to build and when each serving node starts using it.
+**TL;DR**　先对齐重叠匹配和最长匹配的语义，再比较构建成本与请求耗时。词表热更还要测传播窗口，单线程的一次匹配数字回答不了线上聊天延迟。
 
-## Agree on what counts as a match
+## 一个无害样例就能测出语义差别
 
-Take the harmless dictionary `sea`, `sea breeze`, and `breeze bell`. The input “sea breeze bell” contains a shorter and a longer term starting at zero, plus a term starting later that overlaps the longer one. Should the engine report every span or only the longest match at each starting position? If replacements overlap, which one gets applied? Decide before comparing implementations.
+让词表只含「海」「海风」「风铃」，输入「海风铃」。业务要先选定输出契约：报告所有命中，还是只保留同一起点的最长词？算法文档的 DFA 示例从每个起点沿嵌套映射扫描，并记住最后一个结束标记，所以起点零返回「海风」。AC 的输出取决于实现怎样汇集结束标记。验证时要比较命中位置、区间以及替换后的文本，光看有没有命中会漏掉差别。
 
-The implementation called “DFA” in the design example tries each starting position, walks a nested map and remembers the last terminal node it saw. Shared prefixes can make it revisit characters. Aho–Corasick builds failure links that reuse progress when the next character does not extend the current prefix. Its reported spans depend on which terminal outputs the implementation collects. Compare offsets, lengths and final replacement text using the same contract. A single “matched” flag hides meaningful differences.
+## 把构建和聊天请求分开计时
 
-![Prefix reuse and transition costs in keyword matching](./assets/diagram-1.png)
+固定词表、文本长度和命中密度。第一轮单测集中比较公共前缀多的输入：逐起点扫描可能重复读取相同字符，AC 可以沿失败指针复用已读前缀。第二轮分开记录索引构建用时、峰值内存和预热后的匹配延迟。算法文档列有一万条词和一千字文本的示例数据，不能直接外推到服务的并发吞吐。
 
-## Time the version change under traffic
+![热更新期间三个应分别测量的阶段](./assets/diagram-1.png)
 
-The documented design stores rule changes, invalidates caches and reloads them. One way to verify a stronger consistency property is to build a complete candidate snapshot off the request path and publish it as a unit. Each request holds one version throughout its scan. If compilation fails, keep the last usable snapshot and surface the failure to the operator.
+## 在发布窗口同时发送对照文本
 
-Give the old and new dictionaries one unique harmless term each. Send the same text containing both while switching versions. Each result should correspond to exactly one complete dictionary. Record peak memory during the build, when individual nodes first serve the new version, and request P95 and P99 across that interval. Finally, run the same spans through the “replace” and “block” policies. The policy may change the user-visible result even when the matcher produces identical evidence.
+验收方案可给旧词表和新词表各放一个独有的测试词，使用同一条同时包含两词的测试消息反复匹配。每个请求都应得到某个完整版本对应的结果。另记每个节点首次使用新版本的时间，再看版本切换那一段的 P95、P99。这里的完整快照切换是一项验证建议，设计文档实际描述的是规则入库、缓存失效与重新加载。
+
+**核对依据**　01-系统架构设计.md / 03-算法实现.md
+
+**适合接着讨论的问题**
+
+1. 同一套词表怎样公平比较 AC 与按起点扫描的匹配器？
+2. 热更新时如何证明请求始终看到完整规则？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

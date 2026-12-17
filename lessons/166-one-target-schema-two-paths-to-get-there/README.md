@@ -1,31 +1,33 @@
-# One target schema, two paths to get there
+# 新客户首次安装和老客户升级，为什么要跑两套数据库脚本？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![One target schema, two paths to get there](./assets/cover-16x9.jpg)
+![新客户首次安装和老客户升级，为什么要跑两套数据库脚本？](./assets/cover-16x9.jpg)
 
-A fresh customer installation has a status column. An existing customer running the same application release gets a missing-column error. The developer added status to the table definition in the installation script. The older customer already has that table and all the records accumulated under its previous definition.
+**TL;DR**　空库安装与有数据升级要在同一目标结构和数据语义上会合。
 
-## Describe both starting states
+## 为安装与迁移建立两条独立的数据库验收路径
 
-The PostgreSQL project convention separates the current initialization scripts from incremental migrations maintained by module. Initialization describes what an empty database should become. A migration describes what must happen to records and structures that already exist in a supported release. Shipping both lets a new customer start at the current schema while existing customers keep their history.
+初始化脚本描述当前结构，增量脚本描述各旧基线如何转移。用合成的历史数据构造旧库，保留空值、历史默认值、重复边界和已有索引。升级后对照全新安装库的约束、默认值和索引，检查相同写入是否得到相同结果。
 
-Consider adding a required status. The agreed default for newly inserted records might be a poor description of a record created years ago. Decide with the owner of that field what the missing historical value means. The migration can then create the column, backfill the intended values and apply its constraint after checking the populated rows. A clean install does not have that population step.
+![初始化与增量迁移](./assets/diagram-1.png)
 
-![A fresh installation and an incremental migration converging on a common target schema](./assets/diagram-1.png)
+## 加上非空约束前中断一次
 
-## Give both databases the same request
+特意在两步迁移之间中断，验证恢复策略能看出哪些步骤已完成，哪些数据仍需回填。索引完成但值尚未满足约束，与尚未开始迁移是不同状态。把验证结果与应用可以读写的版本范围绑定，比只给出脚本名更便于交付排障。
 
-Build one test database from the current installation scripts. Build another from a supported old baseline and seed it with synthetic historical records, including a missing value and a record that used the previous default. Run the applicable incremental scripts. Compare column types, defaults, constraints and indexes across the two outcomes. Matching table names would miss a difference that shows up on the next insert.
+| 验证动作 | 观察结果 |
+|---|---|
+| 给合成旧库保留一条缺少状态值的历史记录。 | 升级后能读回约定的历史状态，原记录条数符合预期。 |
+| 新装与升级库分别写入未指定状态的新记录。 | 两边的默认值、约束结果和索引结构一致。 |
 
-Read back the seeded rows and check their intended meaning and count. Then use the same application operation on both databases to insert a new row without specifying status. Compare the saved values, or the errors if the contract requires one. This pairs structural inspection with a behavior a customer would actually observe.
+技术依据见《PostgreSQL 数据库开发规范》的“文件组织规范”。
 
-## Interrupt the upgrade between steps
+## 可继续讨论的问题
 
-In a disposable copy, stop at a known boundary after the column exists and before the backfill finishes. Record which steps committed and which rows still need work. Can the release procedure recognize that state, continue safely or recover from a verified backup? A blind rerun could repeat work or fail immediately because the column already exists.
-
-Keep the starting version, migration version, validation results and compatible application versions together in the handover. Restoring a previous program package leaves the database at its current state. If the older program can still read and write it, demonstrate that with the upgraded fixture. If it cannot, the incident requires a database recovery decision as well.
+- 给旧表加非空列，历史值应该由谁决定？
+- 怎样验证新建表与迁移后的表具备相同约束？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

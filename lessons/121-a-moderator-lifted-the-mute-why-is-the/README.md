@@ -1,27 +1,32 @@
-# A moderator lifted the mute. Why is the next message still rejected?
+# IM 运营治理底座：分级封禁体系、异常账号标记与全链路拦截设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A moderator lifted the mute. Why is the next message still rejected?](./assets/cover-16x9.jpg)
+![IM 运营治理底座：分级封禁体系、异常账号标记与全链路拦截设计](./assets/cover-16x9.jpg)
 
-A support agent sees “restriction lifted” in the moderation console. The user can sign in and read history, but their next attempt to post still fails. There are two questions worth asking before anyone changes the account again. Which action did the original restriction govern, and which version of that restriction reached the service handling the send?
+**TL;DR**　全局禁言解除后，较早启动的缓存读取可能才返回。实现让这些旧结果失效，防止它们覆盖本机的新状态。用户资料上的异常提醒由另一套记录决定。
 
-## Name the restricted action
+## 把时序固定下来
 
-A global speaking mute governs sending messages. A login suspension has a different enforcement point, as does a restriction inside one group. A profile risk marker supplies a warning to other people viewing the account. The subject's own profile omits the warning. A moderator can remove a mute while leaving that marker active. Looking up the account from the moderator's view alone cannot establish what the user may do.
+拿一个测试账号设定临时禁言。让本地未命中触发远端读取，在测试替身里暂缓返回。管理员此时解除禁言，本地收到新状态后，再放行刚才那次读取。要检查的是下一次发言调用看到什么，而不只是管理界面上那行「已解除」。若旧值赢了，用户会再次被错误拦住。
 
-For a temporary restriction, record who applied it, its scope, the reason, and when it expires or was lifted. For an indefinite restriction, record the explicit release event. Those records let support distinguish an actual second moderation decision from a cached value that returned late.
+![解除禁言和异步读取的先后顺序](./assets/diagram-1.png)
 
-![Account restrictions and cache refresh ordering](./assets/diagram-1.png)
+## 反方向也做一次
 
-## Make the stale read arrive last
+先让缓存开始读取「未禁言」；在它返回前下发新禁言，再释放旧结果。此时发言入口应读到限制仍在。下发、解除和数据库查询回填都会更新本地状态，封禁文档明确要求同一账号的在途旧刷新失效。测试后核对操作时间与原因，可以把过期回写和运营再次下发区分开。
 
-Consider one account whose mute is active. A local cache miss starts a read from Redis. Before the response arrives, an authorized administrator lifts the mute and the service updates its local state. The delayed response still describes the earlier restriction. If it can overwrite the fresh entry, the next message gets rejected even though the console shows the correct history.
+## 给异常标记单独准备查看者
 
-The documented global-mute implementation invalidates in-flight refreshes for that account when a restriction is imposed or lifted, or when a database lookup repopulates local state. Test both directions with a delayed test double. First release a stale “muted” read after an unmute. Then release a stale “allowed” read after a new mute. Inspect the result of the next send in each case.
+保留风险标记，只解除发言限制。本人和另一位测试用户分别打开资料，看是否按查看者规则显示提醒，再分别测试目标账号能否发言、登录。异常标记模块会给他人的资料响应附风险提示，本人资料省略它；这条展示规则本身没有改变发言授权。
 
-Keep the profile marker in place during these tests. Read the profile as the subject and as another test user, exercise sign-in separately, and preserve the timing of the two cache reads in the fixture. This gives each symptom an owner and leaves evidence of the exact sequence that caused a decision to change.
+**核对依据**　封禁管理系统完整文档.md / 异常标记完整文档.md
+
+**适合接着讨论的问题**
+
+1. IM 治理如何区分账号不可用与会话内限制？
+2. 解封和旧缓存并发时，测试怎样捕获状态回跳？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

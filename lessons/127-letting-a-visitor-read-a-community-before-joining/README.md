@@ -1,27 +1,32 @@
-# Letting a visitor read a community before joining
+# 没加群也能看聊天？公开社群“访客只读预览”的架构隔离与防刷设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Letting a visitor read a community before joining](./assets/cover-16x9.jpg)
+![没加群也能看聊天？公开社群“访客只读预览”的架构隔离与防刷设计](./assets/cover-16x9.jpg)
 
-A developer finds a public community and wants to know whether people still answer questions there. Reading yesterday's discussion is enough to make a decision. Silently adding that person to the member list would change a fact that matters to everyone else, including the people who approve new members.
+**TL;DR**　访客是已登录、尚未加入该社群的用户。公开预览给这类用户一条限定到公开文字频道的读路径，申请审核中沿用相同范围。
 
-## Define the reader before opening history
+## 从一条申请看状态怎么变
 
-Here a visitor is signed in and has yet to join the community. AstroIM's preview exposes basic information about a public community and history from its public text channels. A pending membership application keeps the same reading scope. A private community is outside that scope, as are private channels within a public community. Even their titles can disclose topics that members intended to keep private.
+把访客放进发现页，选中一个允许预览的公开社群。检查频道目录、公开文字历史两项读取，并观察成员名单有无变化。用户读完再点“申请”时才启动加入流程。审批前重新进页，公开历史应仍可读，发送和语音进房仍受限；审批后按新成员自己的权限重新计算。
 
-The server decides which directory entries and messages it can return. Sending a message, entering a voice room and managing members each require their own membership and permission checks. Hiding the composer lets the visitor know what the page supports. The service handling a send request still has to make the decision.
+![没加入社群，为什么能看到聊天？的机制示意](./assets/diagram-1.png)
 
-![Public text-history preview and the membership application flow](./assets/diagram-1.png)
+## 给预览查询单独做成本试验
 
-## Walk through one application
+准备有十页公开历史的演示频道，逐页加载，统计每一页的响应大小、耗时及请求总数。再用同样的页面大小读取空频道，分清没有消息和没有阅读资格。若要部署访问频控，应量清正常翻页所需的请求数，再设上限并检验误拒率。现有验收材料没有给出限流阈值或线上防刷成绩。
 
-Start on the discovery page with a signed-in test account. Open a preview, read one conversation and inspect the community's member list from a second account. Browsing should leave the list intact. Cancel the join confirmation and check that the client issued no application. Then submit an application, revisit the page while it is pending, and repeat the history and voice-room checks. A failed application should leave the reader on the page. After approval, evaluate posting again using the member's actual role and channel settings.
+## 拿哪份证据判断
 
-A public read path also has a cost. Seed a demonstration channel with ten pages of public history, request the pages in order and record bytes, latency and request count. Repeat with an empty channel using the same page size. An empty successful result and a refusal to read need different UI states. Bounded pages and selecting only the fields needed for preview give the experiment a clear starting point.
+需求的服务端与客户端代码评审已经通过。Web 后续联调有真实账号进入公开只读预览的记录；要给移动端和所有审核状态下结论，仍需按对应版本走完整矩阵。
 
-Code review covered the client and service changes. A later web integration check recorded a real account opening the read-only preview. Full browser and mobile state coverage remains open. The ten-page exercise is a way to choose and evaluate a rate limit, including legitimate readers it would reject. The available checks supply neither a production threshold nor a measured abuse-prevention result.
+**核对依据**　公开社群未加入预览需求与 Web 社群模块的公开预览联调记录
+
+**适合接着讨论的问题**
+
+1. 公开社群的预览应该开放多少成员信息？
+2. 如何测试加入前后的页面切换和查询负担？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

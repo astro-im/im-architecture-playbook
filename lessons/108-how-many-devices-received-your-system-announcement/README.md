@@ -1,25 +1,30 @@
-# How many devices received your system announcement?
+# 全员系统广播怎么发才不把集群打挂？多平台离线推送与广播架构设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![How many devices received your system announcement?](./assets/cover-16x9.jpg)
+![全员系统广播怎么发才不把集群打挂？多平台离线推送与广播架构设计](./assets/cover-16x9.jpg)
 
-A broadcast job reports success for an offline user with two registered phones. How many handsets showed the announcement? In the generic batch push implementation, the service can count one successful user and create a local record using the first token. That result leaves the number of provider requests, accepted requests and displayed alerts unknown.
+**TL;DR**　广播设计按在线状态拆分受众。通用批量推送源码会在找到设备登记后计成功，当前该路径保留了厂商调用占位。把本地成功数当作设备送达率，会高估实际覆盖。
 
-## Follow the changing units
+## 分母会在哪一步改变
 
-The broadcast module owns the announcement and selects the audience by application and announcement scope. Its design looks up online status in bulk. Online recipients go to the connection layer for delivery. Offline recipients go to the push service, which owns device registrations and can select a route by platform and valid token. Broadcast history aggregates the two branches. A selected user can have several eligible devices or none, so simply dividing a local success count by the size of the audience can produce a convincing but uninterpretable percentage.
+设计先按应用和广播条件选用户，再批量查在线状态。在线分支交连接层；离线分支按用户查有效设备。一个人可能有两台设备，也可能根本没登记。设计中广播历史接收的是两路返回结果，单凭这一行还原不出哪台设备展示过。
 
-![Design considerations for batching an announcement and correlating its two delivery paths](./assets/diagram-1.png)
+![目标用户按在线状态分流，广播历史汇总两路结果](./assets/diagram-1.png)
 
-Give a test announcement an ID and target three accounts. Keep one online, leave another offline with two registered devices and give the third no valid registration. First record the three selected users and the connection-layer result. Next, list the devices eligible for offline delivery and the rows the generic batch operation actually writes. The provider adapter call on that path is still a placeholder. Leave the provider receipt empty when there was no call. A phone showing the announcement needs a further observation on that phone. This preserves the difference between zero eligible devices, a missing provider result and a handset that received a request but showed no banner.
+## 用三个样本检验“成功”
 
-## Protect chat latency during a broadcast
+给本次测试公告加一个虚构编号，准备一个在线用户、一个登记两台设备的离线用户、一个无有效设备的离线用户。比对目标用户数、在线连接结果和可选设备数，再看本地推送记录。通用 batchPush 路径可按用户计数并取第一枚令牌建记录，不能据此断定两台设备都请求过厂商。真实厂商回执和真机展示另立两列，没有证据的列保留空值。
 
-The routing diagram starts with a lookup of the target users. It supplies no measured audience-size limit. To choose a batch size, run ordinary conversations alongside a controlled broadcast. Measure chat acknowledgement latency, broadcast completion time and push backlog. Hold the audience constant while varying the number of recipients per page, the number of batches in flight and the provider rate limit, one at a time. Comparing those observations helps distinguish a slow presence lookup from a growing delivery queue.
+## 容量也要按两路测
 
-For a retry policy, an invalid token should terminate that attempt with a recorded reason. A temporary channel failure can justify backoff. A checkpoint and a shared announcement ID can help a future worker resume or recognize repeated work across routes. Treat these as design choices to validate when the real delivery adapters are connected. Neither a local batch result nor a proposed recovery mechanism establishes how many phones displayed the announcement.
+在受控环境逐批扩大受众，同时发送少量普通聊天，记录广播完成时间、推送积压和聊天回执延迟。固定受众后再换批次大小，才看得出瓶颈在查在线状态还是渠道处理。文档是分流设计，本文没有给出已经压测的全员容量。
+
+**适合接着讨论的问题**
+
+1. 全员通知到达率的分母应该是人、设备还是请求？
+2. 如何测量单条渠道故障对普通聊天的影响？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

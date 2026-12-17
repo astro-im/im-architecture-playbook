@@ -1,27 +1,33 @@
-# Where should a persona reminder go in a five-message conversation?
+# 长对话怎样组装提示词，才不会把一轮问答截断？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Where should a persona reminder go in a five-message conversation?](./assets/cover-16x9.jpg)
+![长对话怎样组装提示词，才不会把一轮问答截断？](./assets/cover-16x9.jpg)
 
-“What about the second one?” fits comfortably inside any context window. Understanding it may require both halves of the preceding exchange. If a user asked about two release plans and the assistant named them in order, keeping the answer without its question loses the comparison. Removing the answer leaves “the second one” without a referent. A prompt can meet its length budget and still fail this basic reading test.
+**TL;DR**　检验组装结果中的角色顺序，比对一段随机生成的回答更稳定。
 
-## Lay out the turns before inserting an instruction
+## 把提示词测试从整段字符串改成有角色的序列
 
-Use two historical exchanges. In the first, the user asks what has to ship and the assistant lists the requirements. In the second, the user asks for two rollout options and the assistant describes them. The fifth message is the current user's follow-up about the second option. Write down the role and the purpose of each message. You now have two complete historical question-and-answer pairs and a final question still awaiting an answer.
+准备“两轮历史＋一个当前用户输入”。以轮次为单位标记用户和助手消息，把人设锚点看成独立系统项。比对输出时检查它是否位于倒数第二轮之前，以及每条回答还能否找到紧邻的原问题。
 
-AstroIM's prompt assembly test places a persona reminder before the penultimate turn. In this example the reminder belongs before the second historical question. Counting back two individual messages would put it inside that exchange. Inspect the tail of the assembled sequence. Its final three roles should be the historical user, the historical assistant and the current user, in order. Appending the reminder after the current question would give the model a different final speaker.
+![长对话的完整问答轮次](./assets/diagram-1.png)
 
-![Prompt assembly around complete question-and-answer turns](./assets/diagram-1.png)
+## 词条命中和轮次边界分开断言
 
-## Test vocabulary separately from position
+再给问题加入一个命中词和一个全文都没出现的词条。断言只注入前者；只有当前问题的退化样例也需保留末项用户角色。若换成预算截断场景，额外验证丢掉的是哪一整轮，不能从当前用例外推任意截断策略已经覆盖。
 
-Give the conversation one term from the configured glossary and leave a second glossary term unused. The dynamic injection should include the matching entry and omit its unrelated neighbor. Assert both outcomes. A test that only checks for the required definition can pass while shipping the entire glossary on every request.
+| 验证动作 | 观察结果或验收条件 |
+|---|---|
+| 给第二轮追问加一个能命中的词 | 注入该词条；其他无关词条不出现。 |
+| 取出倒数三条消息的角色 | 依次是历史用户、历史助手、本轮用户。 |
 
-The role sequence and the glossary entries are deterministic assembly outputs. Inspect them directly without generating a response. Add a case containing only the current input to check that the final role is still the user when no history is available.
+依据《PersonaAndPipelineTest》。
 
-A token budget brings another question. Suppose a long historical answer pushes this same conversation past the limit. Which entire turn can the builder drop while leaving a coherent follow-up? Give that boundary its own test and inspect the retained turns. The five-message example establishes the reminder's position for that fixture. It provides no measurement of how much history fits or whether the model will answer the comparison correctly.
+## 可继续讨论的问题
+
+- 预算放不下完整一轮时，按条截断会失去什么？
+- 怎样测试人设锚点既被注入又没有拆开问答？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

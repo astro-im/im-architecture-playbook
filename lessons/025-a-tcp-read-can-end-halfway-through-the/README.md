@@ -1,29 +1,33 @@
-# A TCP read can end halfway through the length field
+# 一次只读到半包，接收端怎样找到完整报文？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A TCP read can end halfway through the length field](./assets/cover-16x9.jpg)
+![一次只读到半包，接收端怎样找到完整报文？](./assets/cover-16x9.jpg)
 
-Suppose a chat gateway receives a few bytes of a PUBLISH in one read. The next read contains the rest of that packet and the beginning of another. Nothing unusual has happened to the network. TCP preserves the order of the bytes, and the messaging protocol supplies the packet boundaries. An incremental decoder needs enough state to bridge the gap between those two contracts.
+**TL;DR**　正常 MQTT 包的总长包含首字节、变长 Remaining Length 本身以及它声明的剩余字节。导航短 TCP 协议使用四字节大端长度前缀，验收要按入口选择格式。
 
-## Count the MQTT header correctly
+## 让一次有效输入跨越读取边界
 
-The first byte of an MQTT packet describes the control packet type and flags. Next comes Remaining Length, a variable-length integer counting the variable header and payload. It excludes both the first byte and the bytes used to encode Remaining Length itself. To know the total packet size, add all three quantities. If the length encoding is incomplete, the decoder cannot yet know where the packet ends.
+从同一对合法报文出发，先把第一条的长度字段拆在两次读取中，再把第一条尾部与第二条首部放在一次读取中。每次记录缓冲区可读长度、已消费长度以及完整输出数。长度未齐和正文未齐都应等待更多字节。
 
-For a valid example with Remaining Length 130, the encoded length occupies two bytes, so the full packet occupies 133. Split the input immediately after the first length byte. A receiving buffer can retain that prefix and wait. Once the length is complete, the receiver still needs the declared number of following bytes before handing a whole packet to the next stage.
+C++ 的 MQTTPacket_try_parse 从零消费开始，单次成功只消费一个完整包。继续解码时把第一条后的余量保留下来。导航 TCP 另用大端前缀，只在该入口跑相应样本；导航 WS 使用帧边界，其载荷不附加这四个长度字节。
 
-![Incremental MQTT framing and the separate discovery TCP length prefix](./assets/diagram-1.png)
+![半包、黏包与导航短协议怎样分别验的原理图](./assets/diagram-1.png)
 
-## Return the unconsumed suffix to the decoder
+## 对照用例与期望结果
 
-The C++ packet parser in this path starts with zero consumed bytes and reports one complete packet on success. Its caller can advance by the consumed count and try the remaining suffix. If that suffix contains a partial second packet, keep the bytes for the next read. If it contains a complete packet, emit the second object without waiting for another socket notification.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 合法 PUBLISH 拆成两次输入 | 补齐前零个完整报文，补齐后得到一条 | 读到一段字节时暂存就足够 |
+| 两条合法 MQTT 报文同一段到达 | 第一条消费后仍保留下一条，最终输出两条 | 针对连续报文按边界继续解码 |
+| 导航 TCP 演示请求分拆 | 长度前缀齐全后等待同长度业务体 | 验证导航长度定义和聊天入口各自使用的解码器 |
 
-Use two ordinary publications with distinguishable business IDs. Split the first inside the length field, then split it inside the body. Finally combine its tail with all of the next publication. At each step check available bytes, consumed bytes and emitted IDs. The output sequence should remain identical for all three layouts.
+## 可承接的讨论
 
-## Choose the decoder by entry point
-
-Endpoint discovery over short-lived TCP has a different contract in this system. A four-byte big-endian prefix declares the size of its Protobuf body. The WebSocket discovery variant relies on message boundaries and omits that prefix. Mark the transport and application protocol on every framing fixture. Otherwise a perfectly valid discovery message submitted to a chat decoder can send a debugging session looking for packet loss that never occurred.
+- 你们的测试会在哪些正常报文字段之间拆开输入？
+- 如何验证一次输入的尾部保留了下一条报文？
+- 两套成帧格式在指标上应怎样分开？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

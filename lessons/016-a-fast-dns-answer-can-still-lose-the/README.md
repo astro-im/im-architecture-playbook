@@ -1,29 +1,33 @@
-# A fast DNS answer can still lose the endpoint race
+# IM 客户端如何扛住 DNS 劫持与弱网？HTTPDNS 与多源导航竞速实战
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A fast DNS answer can still lose the endpoint race](./assets/cover-16x9.jpg)
+![IM 客户端如何扛住 DNS 劫持与弱网？HTTPDNS 与多源导航竞速实战](./assets/cover-16x9.jpg)
 
-Imagine a phone switching networks as its chat app starts. At 40 ms, source A supplies an IP address for the endpoint discovery service. At 180 ms, source B supplies a usable list of messaging gateways. Cancel B as soon as A answers and the client will be left waiting for A to complete a second operation. The two elapsed times mark different events.
+**TL;DR**　HTTP、HOST-TCP 和 HOST-WS 等服务端订阅面已共用同一快照服务。新增 HTTPDNS 来源属于客户端设计：A 或 AAAA 查询先给出地址，在该地址上取得并验证快照才算成功。
 
-## Define what the connector can consume
+## 同一场竞速里的两个时间点
 
-AstroIM's discovery service can return an endpoint snapshot over HTTP, short-lived TCP or WebSocket subscriptions. Each snapshot describes available gateways and carries update and expiry information. The connector needs a valid snapshot with at least one usable entry. It cannot start that same operation with the address of a discovery service alone.
+假设甲在 40 毫秒得到 IP，随后仍在等待订阅。乙在 180 毫秒收到另一订阅面的有效快照。按设计，乙此时可以胜出。若把“解析完成”事件当成竞速完成，客户端会取消乙，却没有可交给建连接口的接入快照。数字仅用来说明事件顺序。
 
-A proposed client extension adds a race participant for each configured HTTPDNS domain. That participant first looks up A or AAAA records, then uses a returned address to reach the HTTP subscription. The existing subscription endpoints and the proposed resolver work are at different stages of implementation. The timing example illustrates an acceptance test for the extension.
+为每一路分别记来源、开始时间、订阅结束时间、快照解密结果、有效期与可用入口数。DNS 返回 IP 时还没有后三项。HTTPDNS 路径列入待实施验收；服务端现有订阅面则可以独立验证同一输入是否得到符合契约的快照。
 
-![Address lookup, endpoint subscriptions and snapshot selection](./assets/diagram-1.png)
+![HTTPDNS 先查到 IP，为什么另一条导航仍可能获胜的原理图](./assets/diagram-1.png)
 
-## Race until a snapshot passes its checks
+## 对照用例与期望结果
 
-Give each source its own attempt record and track at least two moments, address resolution and subscription completion. On a returned snapshot, check that the client can decode and decrypt it as required, that its validity window is open and that it contains an eligible gateway. In the example, B can win at 180 ms while A still waits for its subscription response. The winner installs a coherent snapshot, then releases outstanding attempts. A late response should have no opportunity to overwrite the winner for this discovery run.
+| 来源事件 | 观察项 | 是否满足获胜条件 |
+| --- | --- | --- |
+| A 或 AAAA 查询成功 | 返回一个可用于订阅的地址 | 否 |
+| 订阅返回但快照已过期 | 记录失败来源并继续候选 | 否 |
+| 任一来源先返回有效快照 | 已解密、在有效期内、有合法入口 | 是 |
 
-## Put the cache on the same timeline
+## 可承接的讨论
 
-Run the example once on a cold start and once with a previously accepted snapshot. Record the cached snapshot's update and expiry times alongside the selected source. If every live source stalls, a still-valid cache offers a different recovery opportunity from a cache that expired a moment ago. Exercise that boundary using a controlled clock and check the fallback policy of the client build under test.
-
-A useful startup trace ends with the snapshot selected, the number of eligible entries and the outcome of the subsequent gateway connection. That last step can fail independently. Keeping it visible makes it possible to distinguish a slow resolver, a bad snapshot and a slow gateway handshake.
+- 弱网时你会记录哪些指标区分解析慢与导航慢？
+- 快照更新与失效后如何分别验证？
+- 多个来源返回不同时怎样确定最终采用的是哪份？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

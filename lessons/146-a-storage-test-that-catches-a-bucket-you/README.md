@@ -1,27 +1,32 @@
-# A storage test that catches a bucket you can write to but cannot clean up
+# 后台显示对象存储配置已保存，怎么确认真的能写能删？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A storage test that catches a bucket you can write to but cannot clean up](./assets/cover-16x9.jpg)
+![后台显示对象存储配置已保存，怎么确认真的能写能删？](./assets/cover-16x9.jpg)
 
-An administrator saves a storage configuration and receives a success message. The next picture upload fails. The form has proved that the application can store configuration fields. Whether the file service can issue temporary credentials and use the bucket requires a different experiment.
+**TL;DR**　同一路径签发临时凭证、实际写入、删除同一对象，三项都成功才通过。配置是否持久化是另外一次动作。
 
-## Test the configuration on the screen
+## 输入是这次表单里的配置
 
-Let an authorized administrator submit the current form values for a test. Reuse the credential issuance strategy that the file service uses for client uploads. This matters when an ordinary client has a narrower grant than the identity used to manage the storage account. A successful operation under broader permissions would give the administrator an answer about the wrong identity.
+管理员未新填密钥时，只有当前选中的渠道与已保存渠道一致，服务端才可补齐旧值。换一家供应商就要核对新渠道所需字段。测试只用本次输入，失败留在原页，既不保存也不自动重试。
 
-Secret fields need precise handling here. On the same saved channel, a blank input can mean “use the stored value.” Changing the selected channel removes that assumption. Treat the masking characters displayed by the form as presentation, so they can never become a replacement credential. The probe uses the submitted configuration without saving it. A failure should leave the administrator on the form with a reason and the choice of what to do next.
+![如何设计一次能发现“可写不可删”的存储探测示意图](./assets/diagram-1.png)
 
-![Credential issuance, a test write and deletion of the same object](./assets/diagram-1.png)
+## 最容易漏掉的是删除结果
 
-## Make cleanup part of the result
+端点连通和签发成功仍可能遇到桶写入拒绝；写成功也可能因缺清理权限而删不掉。在专用测试桶分别限制写与删，检查失败阶段和测试对象是否残留。日志省去请求与响应正文，界面成功结果只需渠道、桶与到期时间。
 
-Issue the temporary credentials, write a small object under a dedicated test prefix, then delete that same object. A failed issuance, a connection failure, a refused write and a refused delete have different implications. In particular, a bucket that accepts the write but rejects deletion must fail this probe. The remaining test object gives the operator something concrete to check under the test prefix.
+## 怎样界定通过范围
 
-Use a dedicated bucket for acceptance. Run a configuration that permits both operations, a write-only configuration, and one with incorrect provider settings. Compare the reported stage with the bucket contents and the saved configuration after each run. Keep request and response bodies out of logs. A successful result needs little more than the provider, bucket and expiry information.
+已登记九项探测测试通过。四家真实桶仍需逐一跑可写可删、可写不可删、配置错误三类情况。这里测客户端上传所用的凭证路径，匿名下载域名、终端实际发图片都要各用自己的用例。
 
-The recorded unit suite passed nine of nine tests. Real buckets on Alibaba Cloud, Tencent Cloud, Huawei Cloud and MinIO still need the write, delete and failure cases. Even a passing probe answers only for the credential and object operations it exercises. Checking an end user's image message or a public download domain takes a separate read through that actual path.
+**核对依据**　REQ-0051-管理端OSS配置测试.md:3
+
+**适合接着讨论的问题**
+
+1. 对象存储健康探测一定要写真实对象吗？
+2. 怎样证明探测既验证了权限，又不会残留文件？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,29 +1,33 @@
-# A SCRAM login still has work to do after the server says yes
+# 别再裸传密码连长连接了！IM 基于 SCRAM 的零明文挑战-响应认证实战
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A SCRAM login still has work to do after the server says yes](./assets/cover-16x9.jpg)
+![别再裸传密码连长连接了！IM 基于 SCRAM 的零明文挑战-响应认证实战](./assets/cover-16x9.jpg)
 
-The server's authentication log records success. The client stays in “authenticating” and refuses to send its first chat request. In a SCRAM-SHA-256 exchange, that can be exactly the right behavior. The server has checked the client's proof. The client still has to check the signature in the server's final message.
+**TL;DR**　文档中的 TCP 与 Protobuf 认证流程包含客户端证明和服务端签名。客户端完成签名校验的结果应单独登记，后续业务登录与传输保护分别验收。
 
-## Bind both proofs to one conversation
+## 给一次握手列出可观察的结果
 
-On the TCP and Protobuf login path described here, the client begins a fresh authentication exchange. The server returns its challenge and the parameters the client needs for this account. The client uses its local password-derived material and the exchange's authentication transcript to compute a proof. The password itself does not need to appear in the request payload.
+正常测试账号发起认证，服务端返回本轮挑战。客户端用本地凭据计算证明，服务端验证后给出自己的签名。记录步骤名和校验结果就足够定位停点，无须保存密码、证明内容或完整响应。
 
-The server verifies that proof for the current conversation. If verification succeeds, it returns the server signature. The client has enough information to calculate the expected signature and check it locally. Keep the exchange state scoped to this connection and attempt. A successful verification from an earlier connection cannot authorize a fresh socket after a network switch.
+选两个正常业务对照：一次使用正确凭据，观察双方校验及下一阶段进入；一次输入错误密码，观察登录保持不可用且上层得到认证失败。再单独核对所用承载的传输保护配置。挑战响应描述的是身份验证，业务数据后续怎样保护要看那条连接的配置。
 
-![SCRAM challenge, client proof and server signature verification](./assets/diagram-1.png)
+![如何验证一次 SCRAM 登录完成了双方身份检查的原理图](./assets/diagram-1.png)
 
-## Define the event that admits messaging traffic
+## 对照用例与期望结果
 
-Give the client a distinct transition for successful server-signature verification. Only after that check and any remaining session setup should it declare readiness and release waiting requests. Logging the receipt of a success-shaped message measures network delivery. Logging the verification outcome measures the authentication condition the session actually relies on. Without the latter, a trace cannot explain why the gateway saw a success and the client kept its queue closed.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 正常测试账号登录 | 发送与验证的步骤完整，最终状态可用 | 确认双方证明在各自一侧均被检查 |
+| 测试账号使用错误密码 | 服务端返回普通认证失败，客户端不进入可用状态 | 客户端保留正确的失败类别 |
+| 核对部署连接 | 分别查认证流程、传输保护配置和连接状态 | 两类保护各留合格证据 |
 
-Transport protection has its own configuration and verification. SCRAM establishes evidence of knowledge of authentication material. It does not encrypt subsequent chat frames. Inspect the TLS path, certificate validation and where the protected connection terminates for the deployment being reviewed.
+## 可承接的讨论
 
-## Verify three ordinary outcomes
-
-With a test account, record stage names, attempt ID, elapsed time and final session state for a successful login and an incorrect password. Separately exercise the client's server-verification failure branch with a controlled test fixture. Check that a failed verification leaves the session unavailable and that waiting callers receive the appropriate failure. These observations require no logged passwords, proofs or signature contents. Repeat for the client version and entry point you intend to ship, since one verified TCP login path cannot establish the behavior of every supported carrier.
+- 你们怎样观察客户端真的验过服务端证明？
+- 正常认证失败应如何推动连接状态机？
+- 认证日志中哪些字段可以用于排查，同时保护凭证？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

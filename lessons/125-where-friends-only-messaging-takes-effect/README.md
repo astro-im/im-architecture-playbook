@@ -1,25 +1,37 @@
-# Where friends-only messaging takes effect
+# 关掉“陌生人可发消息”，服务端在哪一步执行这个设置？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Where friends-only messaging takes effect](./assets/cover-16x9.jpg)
+![关掉“陌生人可发消息”，服务端在哪一步执行这个设置？](./assets/cover-16x9.jpg)
 
-Ava switches her direct-message setting to “friends only.” Chris, who is outside her contact list, still has a composer open from earlier that morning. Changing a button on Ava's screen cannot close every stale page that Chris might have open. The decisive moment comes when the message service receives his next send and consults Ava's current policy.
+**TL;DR**　服务端在非好友发送私信时读取收件人的隐私设置。在「仅好友」下拒绝，在「所有人」下进入消息请求。这个判断发生在发送时，可以直接用一个已经打开的旧页面验收。
 
-## Follow the recipient's setting to the send path
+## 固定发送方关系，再改收件人设置
 
-AstroIM persists the preference through the existing settings read and update operations. When a nonfriend sends a direct message, the service looks up the recipient's privacy setting through the existing service-to-service query. With friends-only enabled, it rejects the send. When everyone is allowed, the nonfriend's message goes to message requests. A friend continues to use the ordinary conversation. A sender seeing an enabled Send button supplies no evidence about which route accepted the message.
+用甲作收件人，乙是好友，丙是非好友。先给两名发送方打开旧页面，再让甲改设置。不要重载发送方界面；分别记录发送结果、甲的普通会话和请求箱。在其他限制均关闭的测试账号上，可检查下表。
 
-Use three test accounts with other restrictions disabled. Ava receives, Ben is her friend, and Chris is the nonfriend. Open both senders' pages, change Ava's setting, and leave the old pages open. Send distinctive benign text from both accounts. Record the send results, Ava's ordinary thread and her request inbox. Switch back to allowing everyone and repeat with fresh text, so an old request cannot be mistaken for a new delivery.
+| 甲的设置 | 乙从好友会话发送 | 丙从已打开的页面发送 |
+| --- | --- | --- |
+| 仅好友 | 走已有好友会话 | 服务端拒绝，请求箱没有新增 |
+| 所有人 | 仍走已有好友会话 | 进入消息请求，甲可在请求箱核对 |
 
-![Recipient privacy setting and the direct-message decision](./assets/diagram-1.png)
+![非好友私信按收件人策略分流](./assets/diagram-1.png)
 
-## Preserve the other three settings
+## 保留未提交字段
 
-The settings record also covers adding someone by account identifier, verification of friend requests and profile visibility to strangers. A client updating who can send messages must distinguish omission of those other fields from explicitly switching them off. Start with known values for all four. Change the message field on one device and read back the complete record on another. Then introduce a failed update in a test fixture. The first device should show the previously saved choice.
+甲只改「谁可以给我发消息」，另外三项隐私设置先记下原值。部分更新的协议需要区分「本次未提交」和显式关闭。保存成功后从第二台设备读取，比较四项；再让一次设置保存失败，页面应保持原值。这样能把设置落库问题与消息入口的执行问题分开。
 
-This feature has distinct implementation and acceptance boundaries. The four-field protocol, server enforcement and both SDK integrations reached the development branch. Web exposes the four controls. The mobile page in this change exposes the stranger-message switch. Cross-device acceptance in a real environment remains pending. A convincing result will pair a persisted read from another device with a real send and a read of the recipient's request inbox.
+## 哪一层决定最终结果
+
+联系人和消息模块通过内部调用读取目标用户的设置；Web 接了四项，正式 App 页面在本次范围内接了陌生人消息开关。需求记录确认各仓代码进入开发分支，真实环境跨端验收仍待完成。
+
+**核对依据**　REQ-0027-隐私设置持久化.md:44
+
+**适合接着讨论的问题**
+
+1. 隐私设置的部分更新怎样区分未传和显式关闭？
+2. IM 的陌生人消息为何最好有独立请求列表？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,29 +1,33 @@
-# How many calls does one page of relationship counts need?
+# 一页用户的好友数、群数、社群数，怎么跨三个服务批量查？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![How many calls does one page of relationship counts need?](./assets/cover-16x9.jpg)
+![一页用户的好友数、群数、社群数，怎么跨三个服务批量查？](./assets/cover-16x9.jpg)
 
-An admin page lists users with their friend, group and community counts. Rendering a row at a time can turn a fifty-user page into 150 calls. A second problem is quieter. When one counting service fails, a zero in the table can look as authoritative as a successful answer. The aggregation code has to account for both request volume and what the result means.
+**TL;DR**　去重、分批、三路并发与按 ID 回填一起决定成本和正确性。
 
-## Count distinct users before issuing requests
+## 用调用次数而不是页面行数检查批量聚合
 
-AstroIM's UserRelationCountAttacher starts with the current page. It extracts nonempty user IDs, removes duplicates and returns immediately if no valid IDs remain. For each of the three relationship types it requests at most 100 IDs per batch. Every call carries the app context so an ID is interpreted within the correct tenant.
+用户列表先取得非空且不同的用户标识。假设有效且不同的用户数为 N，聚合器为每类关系发起 ⌈N/100⌉ 次批调用。三类关系可以同时等待下游完成，最后按原用户列表回填。对 N=0、100、101 的样例分别核对零、一、两批的边界。
 
-For N distinct valid IDs, the planned call count is three times the ceiling of N divided by 100. With 100 IDs, each service gets one batch. With 101, each gets two, for six calls in all. Adding a duplicate row or an empty ID to that same page does not create another batch. Six is a consequence of the batching rule. Elapsed time depends on the downstream responses and has to be measured.
+![用户关系数批量聚合](./assets/diagram-1.png)
 
-![Deduplicating a page of user IDs and joining three batched count results](./assets/diagram-1.png)
+## 101 人分两批，故意让一批失败
 
-## Join on identity when the calls finish
+把下游返回顺序打乱，并让其中一类缺少一个用户的键。检查该用户对应列的默认值是否合理、其他两列是否正确、原行顺序是否保留。异常降级发生在单次批调用。例如有 101 个用户，让第二批群组计数返回异常，第一批的一百个群数仍可回填，最后一人的群数默认为零。方法本身没有设定超时；只有下游返回异常或空结果，聚合器才能完成相应的降级。
 
-The three paths execute asynchronously. Each contributes a map from user ID to its count. Walk the original list to attach the results. If the group service finishes first, its first result still belongs to the user in its map key. If one user occupies two rows, the lookup runs once and both rows receive the same value. The original order and row count survive the enrichment.
+| 验证动作 | 观察结果 |
+|---|---|
+| 101 个不同有效 ID，再插入重复与空 ID。 | 三路各两批，原列表行数与顺序保持。 |
+| 仅让第二批群组查询异常完成。 | 该批群数回填零，好友、社群和第一批群数照常回填。 |
 
-## Make a zero explainable
+技术依据见用户关系计数聚合器 UserRelationCountAttacher 的分批与回填实现。
 
-The implementation fills a missing map entry with zero and handles exceptions per batch. Exercise 101 users and make only the second group-count batch complete exceptionally. The first hundred group counts should survive. The final user's group count should fall back to zero, while friend and community counts still come from their own successful calls.
+## 可继续讨论的问题
 
-Use another fixture with a person who genuinely has friends and belongs to no groups. Both group cells may show zero. Inspect the downstream result and the recorded failure alongside the UI to tell them apart. This method has no timeout of its own. A call that stays pending is different from one that returns an exception or an empty response. Test those outcomes separately before making a claim about how long a partially degraded page takes to render.
+- 为什么不能按 RPC 返回的先后顺序回填用户行？
+- 界面显示零时怎样区分业务事实与降级默认值？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

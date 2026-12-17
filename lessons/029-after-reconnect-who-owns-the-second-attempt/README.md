@@ -1,29 +1,33 @@
-# After reconnect, who owns the second attempt?
+# 连接关闭后，一条消息究竟由哪一层重试？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![After reconnect, who owns the second attempt?](./assets/cover-16x9.jpg)
+![连接关闭后，一条消息究竟由哪一层重试？](./assets/cover-16x9.jpg)
 
-A passenger sends a chat message while changing networks. The send stays pending, the connection recovers and two writes appear in the gateway trace. Were they two attempts to deliver one logical message, or did two components independently decide to retry? You need both an owner for the retry and a business identity that survives it.
+**TL;DR**　可重放且符合条件的普通意图由连接调度恢复。带 managedRetry 的发送把失败交还消息层；QoS 0、不可重复命令和终止型断开分别处理。
 
-## Recover the session before replaying work
+## 重连期间同时观察队列头与发件箱
 
-The connection coordinator first needs to classify the close. A transient loss can leave the current session eligible to resume. Sign-out or an invalid session ends the authorization under which old requests were made. On a recoverable loss, some ordinary replayable requests can return to the scheduler's queue. A writable replacement transport is only the first milestone. Wait until the right user session is ready before releasing queued business work.
+在一次可恢复的 transport_lost 前安排一个已写出、允许再次尝试的请求，再在离线期提交一个普通请求。测试在 transport_ready 时还不应放行业务；恢复用户会话后再查先前意图和后提交意图的写出顺序。
 
-A deterministic test can place an eligible query in flight, close the transport and enqueue another query while offline. Bring up the replacement socket and pause before session readiness. Inspect the write count at that boundary, then complete authentication and observe which intents become eligible and in what order.
+换成带 managedRetry 的聊天发送，计数重点随之改变：连接层应把失败交还上层，发件箱保留本条消息的业务身份。再换成主动登出，确认旧会话遗留的待办无法进入下一账号。每种场景都应分别记录是谁发起第二次写入。
 
-![Connection-managed replay and message-layer outbox retry](./assets/diagram-1.png)
+![连接重建时，如何发现消息调度器和发件箱重复重试的原理图](./assets/diagram-1.png)
 
-## Hand managed sends back to the outbox
+## 对照用例与期望结果
 
-A visible outgoing chat message has a lifecycle beyond an individual RPC. In the JS design, sends marked for managed retry hand the failed attempt back to the message layer. The outbox can update the pending bubble, apply its own budget and decide whether to try again. A connection-level replay of that same managed operation would create a second owner and an extra write.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 短暂断开时可重放请求正在等结果 | 调度记录可恢复分支，回到合适的待办阶段 | 连接调度负责这一请求的继续尝试 |
+| 上层管理的发送同样断开 | 收到可用于发件箱的失败信号，保留聊天消息身份 | 重试预算和调用责任落到消息层 |
+| 用户主动退出账号 | 清理旧会话遗留的等待和回调，观察新会话 | 确保旧发送不会越过账号边界 |
 
-A fresh business RPC attempt can use a fresh correlation ID for its reply. The logical message must retain the identity the server uses for deduplication. The previous attempt may already have committed before its reply went missing. Following that stable client message ID to one stored server message gives much better evidence than comparing the two request correlation IDs.
+## 可承接的讨论
 
-## Verify ownership as well as delivery
-
-Record who initiated a second write, the session generation and both kinds of identity. Run the recoverable query and the managed send separately. For the latter, interrupt the first reply after acceptance and check the outbox, server record and recipient copy after recovery. Finally log out while the queue is nonempty and sign in as a different test user. Old callbacks should finish under the old session and none of its pending operations should be written for the new account.
+- 连接断开时，哪些命令会由请求层自动回流？
+- 消息重试的日志如何保留原来的业务身份？
+- 主动退出账号时应清理哪些仍在队列的工作？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

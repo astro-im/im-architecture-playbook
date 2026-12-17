@@ -1,27 +1,39 @@
-# A shared message-engine JAR can run differently in two services
+# IM 代码越写越像意大利面？把消息引擎抽离成独立模块的重构复盘
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A shared message-engine JAR can run differently in two services](./assets/cover-16x9.jpg)
+![IM 代码越写越像意大利面？把消息引擎抽离成独立模块的重构复盘](./assets/cover-16x9.jpg)
 
-Both the direct-chat service and the group service compile against the same extracted engine. Only the direct-chat application's injection configuration scans the engine package. The group service still runs its own send method. That combination is entirely workable, but an apparently successful build tells the person doing the migration remarkably little about which code handled a real message.
+**TL;DR**　单聊和群聊都声明了对 `im-message-core` 的依赖，两者实际装配的组件不同。读 Maven 描述、注入扫描配置和业务调用点，分别能回答“能引用什么”“会发现什么”“实际用到什么”。
 
-## Ask three different questions of the build
+## 先核对依赖图
 
-Start with Maven. Both business modules depend on `im-message-core` and the cluster foundation. The engine itself depends on the foundation for common coordination facilities. A reverse dependency from the foundation back into the engine would create a cycle. Keep routing interfaces at the foundation boundary and let domain code decide how a recipient or a group maps onto those interfaces.
+消息引擎模块依赖集群基础模块。单聊与群聊业务模块直接依赖消息引擎，也各自保留对集群基础能力的依赖。沿这条方向可以从新模块调用基础协调接口。若集群模块反向引用消息实现，引擎与底座就会形成环，业务进程很难各自选择需要的组件。
 
-Next look at Guice configuration. Moving a class changes its package name. A class can be present on the runtime classpath while a scanner following an old package prefix never discovers its binding. The direct-message configuration includes the extracted engine's package, while the group configuration keeps its own scan roots. A group caller can directly use a shared error type or a text-filtering utility without starting the default write pipeline.
+![两种业务装配怎样引用同一个消息引擎模块](./assets/diagram-1.png)
 
-Finally, identify the call sites. In the group service, the send method still saves the body locally and submits an asynchronous database operation. Shared code for sequence numbers, history reads or PostgreSQL batching remains meaningful only with the right application and conversation context. Conditions such as who may speak in a group belong with the domain that enforces them.
+## 类能加载，绑定仍可能缺席
 
-![Dependency direction, shared components and observable message behavior after extraction](./assets/diagram-1.png)
+重构计划特别点出 Guice 的扫描根。包名搬走后，Maven 仍可编译通过，运行时注入容器却可能沿旧前缀寻找绑定。消息业务的基础配置含新引擎包，群业务的基础配置没有把新包列为扫描根。群服务能直接引用共享错误类型和敏感词工具，并在自己的发送服务内保存正文、提交异步入库。
 
-## Verify the migration from outside the package
+日志也值得单独核验。按旧类名配置的异步 logger 可能失去针对目标实现的级别控制。启动能成功，却不一定还能在预期级别找到那条写入日志。
 
-Boot both applications with their normal injection configuration. Send a direct message and follow its ID through the default pipeline into history. In the group application, send one permitted text and one that the test group's policy rejects. Check the accepted message's local save and task submission. Verify that the rejected message never enters storage. Those observations test wiring and domain behavior together.
+## 让现有入口证明装配结果
 
-One more package reference deserves its own test. Change the logging level for the relocated writer class in the test configuration and send another message. An asynchronous logger configured under the old name can quietly leave a working writer invisible during an incident. This extraction changes the set of services that must rebuild when the engine changes. Any claim about improved capacity would need measurements from the running services.
+| 验收位置 | 操作与判据 |
+| --- | --- |
+| 构建关系 | 查两个业务的依赖树，再确认集群基础模块没有回指消息引擎 |
+| 单聊装配 | 在测试进程用正常入口发消息，沿默认写管道追到同一条消息的写入结果 |
+| 群聊装配 | 通过群入口各送一条允许和一条应拒的测试文本，核查群规则与原有处理路径 |
+| 日志配置 | 调整测试环境中目标类的日志级别，确认只有预期实现改变输出 |
+
+这些是迁移后的验证办法。抽出共享模块不会自动增加一个网络服务，也无法仅从依赖树推导上线后的容量变化。
+
+**可承接的问题**
+
+- Java 模块迁移后，怎样捕获只在注入容器启动时出现的缺失绑定？
+- 哪些模块应该依赖共享包，却不应扫描它的所有组件？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

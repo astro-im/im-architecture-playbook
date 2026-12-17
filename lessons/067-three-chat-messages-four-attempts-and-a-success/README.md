@@ -1,29 +1,33 @@
-# Three chat messages, four attempts and a success rate you can explain
+# 连接数、消息吞吐、成功率和端到端延迟，分别在哪个环节量？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Three chat messages, four attempts and a success rate you can explain](./assets/cover-16x9.jpg)
+![连接数、消息吞吐、成功率和端到端延迟，分别在哪个环节量？](./assets/cover-16x9.jpg)
 
-Send three synthetic messages, A, B and C. A succeeds on the first try. B times out once and succeeds on retry. C remains unconfirmed at the reporting deadline. The sender made four attempts. Two of the three logical messages reached confirmed success. Both numbers belong on the report, with enough detail for someone else to reproduce them.
+**TL;DR** 所有指标要写明开始点、结束点、时间窗、分母及去重键。入口 QPS 与实际送达是两个阶段的吞吐，不能混成同一数。
 
-![Counting attempts, acknowledgments, delivered messages and users](./assets/diagram-1.png)
+![连接、入口确认、远端显示与落库的观测时间轴](./assets/diagram-1.png)
 
-## Choose the event before choosing the graph
+## 用一个小账本验四个指标
 
-A gateway can count each incoming attempt. A business service can count acknowledgments. Storage can count completed writes, and a recipient can count first displays. Each series measures throughput at a different point. A retry adds an ingress event. Counting it again as a second completed logical message inflates the business result. Preserve a stable anonymous message ID across attempts, with a separate identifier for each attempt.
+一轮发送三个逻辑标识 A、B、C。A 发一次成功，B 尝试两次最终成功，C 到截止时仍超时。在四次实际发送、两条最终成功的假设下，本轮确认成功的逻辑消息占 2/3。这个分母不能拿来表达尝试级成功率或在线连接数。
 
-The same distinction applies to people coming online. Active connections are a snapshot. New connections per second count events in a window. Online users require deduplication across devices. A second phone can raise the socket count without increasing the number of people present. Label each graph with its unit and the population it covers.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 存量 | 某时刻在线连接数，另按用户去重 | 同一用户两设备不是两个人 |
+| 吞吐 | 每个事件阶段单独记录吞吐 | 同一条重试写多次不能扩大业务完成数 |
+| 延迟 | 同一用例的成对时间或同观察端观测 | 只统计成功样本会偏低 |
 
-## Decide when the outcome settles
+## 如何在测试环境复核
 
-For the three-message example, report confirmed logical success as two out of three at the deadline. Keep C in the population. If it eventually arrives, record when that happened and identify the reporting window used to count it. A server reply, durable write and first display may each deserve a separate success figure. A second display of the same ID is valuable evidence for a duplicate counter.
+1. 按同一时间窗列出入口尝试次数以及唯一逻辑消息数。按收端首次显示另算送达数量；同条消息二次显示要单列。
+2. 记录成功样本的延迟分位和超时条数。若收发端时钟无可信校准，使用同一发送端测确认往返，并在指标名里写明终点。
 
-## Give latency two endpoints
+## 可继续讨论的问题
 
-Use a monotonic clock for intervals inside a process. For one-way delivery across devices, the sender's and recipient's clocks need adequate synchronization. When their offset is uncertain, time an acknowledgment round trip on a single observer and label its endpoint. Pair that with per-service timings and an independent observation of receipt.
-
-Publish latency percentiles for the observations that completed alongside the number that timed out. A slow period that produces fewer completions can make a successful-samples-only latency graph look better. Keep the four attempt records, three logical IDs and receiver observations from the small test as a fixture for the dashboard. Its arithmetic should still work after the next instrumentation change.
+- 用户可见延迟的超时样本如何进入报告？
+- 连接数、在线设备和在线人该在同一图怎样标注？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,37 +1,32 @@
-# The translation arrived. A timestamp broke the JavaScript result.
+# 服务端明明回了译文，为什么 JS 层解出来却失败？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The translation arrived. A timestamp broke the JavaScript result.](./assets/cover-16x9.jpg)
+![服务端明明回了译文，为什么 JS 层解出来却失败？](./assets/cover-16x9.jpg)
 
-A user asks for a translation and the chat bubble says the request failed. The server has already returned the translated text. The most useful word in the client error is *unsigned*, which seems to have nothing to do with language. It belongs to the object representing the timestamp that travelled beside the translation.
+**TL;DR**　故障位于解码后的 DTO 映射。对当前翻译时间调用 value.toNumber() 要保留接收对象。此契约限于可安全表示的时间值，不能直接推广到任意 64 位标识符。
 
-**TL;DR** Run the mapper against an actual decoded Long. A plain number in a test fixture hides the missing receiver that made this optional field break the response.
+## 对照哪一步还有正文
 
-## Follow the value past the decoder
+检查解出的 Result 是否同时含 translatedText 与 translateTime，再观察映射后的产品结果。普通毫秒数会绕过对象分支，直接在模拟响应里塞数字会得到假绿。要使用与安装包一致的协议运行时，保留真实 Long 实例。
 
-The response contains `translatedText` and may contain `translateTime`, an int64 timestamp. In this SDK's protocol runtime, decoding that field can produce a Long object. The public JavaScript result exposes a millisecond value, so the mapping step calls a conversion method before returning the result to the view.
+![翻译响应里的时间转换](./assets/diagram-1.png)
 
-The old mapping extracted the method and called it on its own. The following JavaScript calls differ in the receiver the method can access.
+故障发生在映射可选时间的阶段，页面本应直接拿到已转换的结果。
 
-```js
-const convert = value.toNumber
-convert()           // The receiver is missing.
-value.toNumber()    // The method can read value.unsigned.
-```
+## 给可选字段定义失败边界
 
-The detached call loses the receiver used inside the method. It throws while the mapper is assembling the result, so the caller never gets the text it was about to display. Changing the bubble to parse protocol objects would spread this protocol detail into every view that wants a translation.
+映射成功须保留原毫秒；字段缺失时允许返回译文而省略时间。协议返回业务失败、链路错误仍应走正式失败路径。这三种情况会影响页面不同的处理，不宜统一捕获为一段“翻译失败”。配置接口的 syncTime、createTime、updateTime 也要使用同一套数值边界。
 
-![Tracing the translation response through the JavaScript mapper](./assets/diagram-1.png)
+## 换包后的检查
 
-## A mock can erase the bug
+锁文件应指向含修复的依赖，重启开发进程后对一条非空消息触发翻译，查看译文是否落在对应气泡。把浏览器验收与模块单测各记一次。这里验证的是返回映射，服务端语言质量和请求耗时另有评价方法。
 
-Build a response with translated text and a known millisecond timestamp, encode and decode it with the protocol runtime shipped in the dependency, then run the product mapper. Assert the original text and time. Supplying a JavaScript number directly in a fake response bypasses the object branch that failed. A fake containing only the text sidesteps the conversion completely.
+## 可以继续讨论的问题
 
-Also cover an absent optional time, a service rejection and a transport error. The first case should still yield a translation. Keep the latter cases on their corresponding failure paths. Check configuration timestamps such as `syncTime`, `createTime` and `updateTime` where the same conversion applies. Converting a safely representable millisecond timestamp to a number does not establish a representation for arbitrary 64-bit IDs.
-
-The SDK revision and Web dependency update were recorded. To check the integrated browser build, restart with the resolved dependency, request a translation on a nonempty message and observe the intended bubble. That checks the mapped result in the integrated application. Assessing translation quality requires different evidence.
+- 为什么用 number 做夹具会掩盖这类问题？
+- 哪些 64 位字段适合转成 JS number？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

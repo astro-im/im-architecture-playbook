@@ -1,27 +1,30 @@
-# Building a Four-Message Page When the Cache Starts at 104
+# 缓存里只有最近几条，怎样从 Redis 和 PostgreSQL 拼出一页历史？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Building a Four-Message Page When the Cache Starts at 104](./assets/cover-16x9.jpg)
+![缓存里只有最近几条，怎样从 Redis 和 PostgreSQL 拼出一页历史？](./assets/cover-16x9.jpg)
 
-A client has processed sequence 100 and requests four more messages. Local memory contains 104 and 105. Redis supplies 102, 103 and 104. Between those layers the reader has seen five rows, yet it still lacks 101 and has seen 104 twice. Advancing the client cursor on the strength of that count could skip the very message the client needs next.
+**TL;DR**　服务端从同一 lastConvSeq 查询每个需要访问的层，按序号做有序归并。快路径要求从游标后一条开始连续凑够 limit + 1；最终允许返回多少，还要看页宽与缺口后的服务端接收时间。
 
-## Keep the starting cursor fixed
+## 让三层返回刻意重叠的结果
 
-AstroIM's forward incremental pull queries each necessary layer from the original conversation cursor. It checks whether the merged results contain a continuous window beginning at the next expected sequence. The fast path looks for the page limit plus one, so a four-row request needs five consecutive positions to finish early and establish that more data exists.
+上次读到 100，本次 limit 为 4。让 L1 返回 104、105，Redis 返回 102、103、104，PG 提供 101。前两层没有从 101 起连续的五条，因此都要继续回源。mergeBySeq 对有序映射使用 putIfAbsent，同号保留先合入的那一条。这个例子里 104 来自 L1；若要核对实际来源，给两个 104 附不同的测试标记。
 
-Start with L1. Its two rows stay in an ordered map while the reader proceeds to Redis. The merge keeps the first row seen for each sequence. If the two copies of 104 carry different test labels, the L1 label survives. That precedence explains which copy a reader sees. A real disagreement between copies warrants checking their origin.
+![游标 100 之后的三层归并](./assets/diagram-1.png)
 
-![Pulling from one cursor, merging by sequence and deciding where a page ends](./assets/diagram-1.png)
+## 下一页从哪里开始
 
-PostgreSQL can now supply 101 from the same requested range. The merged map holds 101 through 105. The response returns 101 through 104 with `maxSeq = 104` and `hasMore = true`. The spare row, 105, belongs on the next page. Visibility filtering happens after the raw page is sliced. A client that reconstructs its cursor from the last visible bubble could fetch the same filtered rows repeatedly.
+归并键为 101 到 105，响应先装入 101 到 104，maxSeq 为 104，hasMore 为真。第五条只证明后面还有数据。响应行经过读取过滤时，代码先对原始行裁剪，再过滤可见内容，水位沿原始页推进。只用可见行的最大序号在客户端重算游标可能重复拉取同一页。
 
-## Remove 101 from the fixture
+## 删除测试夹具里的 101，再跑一次
 
-Keep 102 through 105 available. The final window check examines the server receive time of 102, the first available raw record after the gap. If that timestamp is missing or the message is still within the current 30-second grace period, the page stops before the gap. For this example the client retains 100 and receives `hasMore = true`.
+若 102 的服务端接收时间距今不超过当前实现的 30 秒宽限期，这一页会停在缺口前，保留水位 100，hasMore 为真。若接收时间缺失也采取相同的保守处理。若已超过宽限，裁剪允许跨过这个缺号继续读取；这描述的是本版策略，判断依据是缺口后首条可见原始记录的接收时间。这个增量入口与向旧消息方向翻页使用不同读法。
 
-After the grace period the implementation permits progress past the unused position. That choice accommodates an abandoned sequence lease as well as the possibility of an asynchronous write arriving late. The timeout alone cannot identify the cause of a gap. Preserve the original cursor, layer hits, arrival timestamp and returned watermark when investigating one. This rule governs the forward incremental reader. Paging backward into older history uses a separate path.
+## 讨论
+
+- 若服务端过滤完一页后没有可见行，客户端应保存哪个游标？
+- 如何用两个来源的不同标记验出同号合并的优先级？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

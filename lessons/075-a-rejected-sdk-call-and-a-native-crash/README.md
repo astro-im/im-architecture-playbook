@@ -1,29 +1,33 @@
-# A rejected SDK call and a native crash need different evidence
+# SDK 业务失败和原生崩溃，怎么分开采集、关联排障？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A rejected SDK call and a native crash need different evidence](./assets/cover-16x9.jpg)
+![SDK 业务失败和原生崩溃，怎么分开采集、关联排障？](./assets/cover-16x9.jpg)
 
-A chat SDK returns a permission error and the screen remains interactive. On another device, the application process exits during a send. Calling both incidents an SDK error discards the first question support needs answered. Did the call return a business result, did a language exception escape, or did the operating system observe a process crash?
+**TL;DR** REQ-0089 目前是方案。协议业务拒绝由适配层采一次终态；原生崩溃通过独立入口收集。是否可关联取决于真实上下文和构建符号，通道及真机收件尚待实施验收。
 
-![Assigning collection ownership, matching build symbols and correlating real request IDs](./assets/diagram-1.png)
+![业务错误、语言异常、原生崩溃与生命周期观察](./assets/diagram-1.png)
 
-## Let the layer handling the result record it
+## 把故障类别与采集入口分开
 
-For an explicit protocol rejection, the adapter knows the original business code and the operation that completed. Record the terminal result once and preserve it for the caller. If the page wraps the error to display it, reuse the diagnostic identity so the wrapper cannot manufacture a second failed send. A network write timeout may leave the operation's outcome uncertain. Keep that uncertainty distinct from a known permission denial.
+方案列出客户端、系统、协议、协议业务、网络五类错误，并把发生端、采集来源、是否致命作为独立字段。客户端仍可操作但发送被拒，可记录协议业务报错；原生崩溃标注原生采集来源和致命状态，根因未知时保留未知。
 
-The proposed AstroIM design has five error categories covering client, system, protocol, protocol business and network errors. It also records where an event occurred, which component collected it and whether it was fatal. Those fields answer separate questions. Attach a cross-service request ID only when the SDK or protocol actually supplies it. A local correlation ID can still organize device events if it is labeled as local.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 业务拒绝 | 保留错误码与所属调用的完成结果 | 不要计作崩溃 |
+| 进程崩溃 | 需要构建标识、平台异常记录和可匹配符号 | 语言层日志无法独证原生原因 |
+| 销毁或退出 | 将正常销毁用作负例，检查有无迟到回调 | 陈旧回调不必然是服务端错误 |
 
-## Match a crash to the build that produced it
+## 如何在测试环境复核
 
-An uncaught Dart or JavaScript exception can supply a language stack. A native crash needs the platform event, the precise build identity and symbols for that build to turn addresses into meaningful frames. Without matching symbols, preserve the available evidence and leave the cause open. Keep the diagnostic payload limited to the version, anonymous identifiers and relevant execution context.
+1. 让测试替身在一个 SDK 请求终态返回权限拒绝。检查适配层只采集一次，原业务提示仍出现。若页面再包装并抛出，沿用同一诊断标识。
+2. 用同一测试构建的符号文件校验真机原生崩溃。分开记录平台收件、符号是否可还原及隐私字段检查；只有协议实际提供的请求标识才用于跨端关联。
 
-## Use a normal exit as a control
+## 可继续讨论的问题
 
-Exercise four cases on a test build. Return a known business rejection while the page stays usable. Trigger a controlled language exception. Close a session normally and check for a late callback. Then use the platform's supported native test event with matching build symbols. Check the adapter's terminal count, the user-visible result, event receipt by the reporting platform and the quality of the symbolicated stack as separate outcomes.
-
-The normal close should leave crash counts unchanged. The business rejection should retain its original code. Native event delivery, symbol processing and collection from a real device remain acceptance work for this design. A locally recorded test event supplies only the first piece of that evidence.
+- 应用退出前来不及上报时，如何保存最小定位信息？
+- 如何判定同一失败被页面和 SDK 各上报一次？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,29 +1,33 @@
-# Testing configuration isolation between two apps on the same IM service
+# 一套 IM 底座怎么同时支撑 100 个独立租户 App？多应用隔离与动态配置下发
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Testing configuration isolation between two apps on the same IM service](./assets/cover-16x9.jpg)
+![一套 IM 底座怎么同时支撑 100 个独立租户 App？多应用隔离与动态配置下发](./assets/cover-16x9.jpg)
 
-App A allows phone and email sign-in. App B allows phone sign-in only. An administrator edits A, and B suddenly shows an email option. This is a small, reproducible version of a question teams ask about hosting a hundred tenant apps on one IM service. Which app supplied the settings the client just received?
+**TL;DR**　隔离要从授权、配置记录一直检查到客户端实际读到的值。
 
-## Follow one option from storage to the SDK
+## 把应用标识贯穿读取、更新与下发
 
-The application record in this design has a client_config field. In storage, the login section represents login_methods as an array. At the SDK boundary the same setting becomes a flat login_methods field. For the two selected methods, the delivered value is PHONE,EMAIL. Reading the settings back through the management form exercises only one of those representations. Opening a client for each app exercises the projection that users actually consume.
+客户端配置保存在应用记录的 client_config 字段。以登录方式为例，存储模型用数组维护 login 下的 login_methods，SDK 拉取时收到扁平字段 login_methods，两个选项对应 PHONE,EMAIL。表单保存成功后，要再从相应应用的 SDK 拉取一次，才能发现字段映射出错或缓存串用。受保护的配置项留空保留原值，服务端参数不随客户端配置下发。
 
-The server selects records inside the administrator's authorized app scope. Settings for sign-in, messaging and groups belong to the app. Settings that control the management service itself have a different audience. Build the client response from the fields that the client needs. A general-purpose dump of the stored record could carry internal settings into every SDK response.
+![应用隔离与配置分发](./assets/diagram-1.png)
 
-![App-scoped identity and configuration delivery to a client](./assets/diagram-1.png)
+## 切换应用后，让旧请求晚到一步
 
-## Make a blank field mean one thing
+以两个有不同配置的测试应用作为对照组。先查 A、再切 B，在 B 页出现后送回 A 的旧响应。最后从存储、管理页面和客户端三个位置核对归属。容量测试应另行记录应用数、并发、配置大小和更新频率，功能性隔离结果不能代替容量结果。
 
-The form uses an empty protected field to mean “keep the stored value.” Suppose the administrator changes A's login options and never touches a masked field. Saving the empty display value over the original would damage another setting in the same application. Test a read, an unrelated edit and a readback, confirming that the protected setting still works without exposing its contents. A genuine request to clear such a field would need an unambiguous operation.
+| 验证动作 | 观察结果 |
+|---|---|
+| 应用 A 启用两种登录方式，应用 B 只启用一种。 | 分别从两个应用的 SDK 拉取配置，核对选项数量与表单一致。 |
+| 延迟 A 的读请求，切换到 B 后再放行。 | B 的配置和界面仍显示 B 的选项，后续保存也应落在 B。 |
 
-## Put a late response in the wrong tab
+技术依据见《IM 应用配置管理 PRD》《客户端配置》。
 
-Give two test apps different values and use accounts with different access scopes. Start reading A, switch the active view to B, then release A's delayed response. Read B's settings on screen, make an identifiable edit and examine both stored records. Finally fetch the SDK configuration as A and as B. These observations distinguish stale rendering, a write sent to the wrong tenant and a cache shared under an incomplete key.
+## 可继续讨论的问题
 
-Two apps with deliberately different values can reveal an isolation defect at very low load. A claim about a hundred apps also needs a workload with a stated app count, read concurrency, configuration size and update frequency. Those measurements answer the capacity question while the two-app test keeps answering the ownership question.
+- 客户端配置和后台系统配置该怎样划边界？
+- 脱敏字段显示为空时，怎样区分保留与清空？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

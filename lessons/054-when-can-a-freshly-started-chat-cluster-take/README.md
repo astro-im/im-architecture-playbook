@@ -1,27 +1,37 @@
-# When can a freshly started chat cluster take traffic?
+# 种子、接入和业务进程如何启动，什么时候可以接流量？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![When can a freshly started chat cluster take traffic?](./assets/cover-16x9.jpg)
+![种子、接入和业务进程如何启动，什么时候可以接流量？](./assets/cover-16x9.jpg)
 
-A new installation has a running process for every selected service. The navigation endpoint answers its probe. A returning user still cannot send a message. To find where startup actually stopped, follow that user's request from the first directory lookup through receipt at a second account.
+**TL;DR** 把进程序、入群状态、方法可达性及双端收发当作四个独立发布条件。顺利拉起服务与可以接收用户流量分别验。
 
-## Read the startup order in the deployed configuration
+![引导节点、业务注册、入口就绪与端到端冒烟](./assets/diagram-1.png)
 
-The startup script launches the configured seed services first. It starts the other selected business services afterward and schedules navigation later. A seed gives processes an initial contact for joining the cluster. Each business process still has its own dependencies to initialize and methods to register. On a reduced installation, begin with the list of services that the operator actually selected. Waiting for a role that was never selected produces a convincing but misleading startup timeout.
+## 关键路径与边界
 
-![Seed startup, business registration, gateway readiness and a two-account smoke test](./assets/diagram-1.png)
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 进程启动 | 脚本按种子、其余业务、导航执行选中服务 | 顺序约定不等于后续依赖自动就绪 |
+| 导航就绪 | 检查本地 Pekko 成员状态为 Up | 不能代替发送服务的真实 RPC 检查 |
+| 用户可用 | 验证双账号登录、收发、离线补拉 | 不能用一个无业务接口作通行证 |
 
-Navigation exposes separate liveness and readiness checks. Its readiness result establishes whether that local Pekko member is Up. For an ingress process with several required listeners, inspect the result for all its bindings. A partial bind failure can cause startup to roll back. Observing one briefly open port can tell a very different story from the final process state.
+把检查时间写成递增时间线，并在隔离环境做一次失败版本：让目标业务未注册或让一个必要的监听面无法就绪，看看哪条条件先失败。恢复后重新跑整条链。
 
-## Use two accounts and keep the message ID
+## 可复查的验收用例
 
-First, run a deliberately incomplete deployment in isolation. Bring up navigation and ingress while leaving a send dependency unavailable. Record when the processes start, when members appear, when the required method registers, what the entry point advertises and where the business operation fails. A responding directory and a missing send route are compatible observations. The failed step should identify the dependency that will prevent a user from completing the operation.
+1. **只启动入口**。在测试拓扑让导航与接入先就绪，同时保留一个发送依赖尚未启动。预期入口可检查，消息冒烟仍失败并给出业务未就绪证据。
+2. **完整启动**。启动选中种子和业务，完成读目录、登录、发送、接收、补拉。预期两个独立测试账号都能验证原始消息标识与会话历史。
 
-Now start the full selection of services. From two independent test accounts, read the directory, connect, authenticate, send a distinctively labeled message and verify that the other account sees the same identifier. Exercise offline recovery by syncing the conversation again from a known earlier cursor. Check the recovered message against the original. Record elapsed time and the first failed checkpoint for each run so the next release has something comparable.
+现有启停脚本和导航接口可直接核对。业务冒烟是上述发布验法，当前没有把整套条件合成一个通用就绪探针的依据。
 
-The script order and the local navigation probe are existing implementation details. The two-account exchange is a release acceptance procedure. Run it explicitly when deciding to admit traffic, since those earlier signals alone cover only parts of the path a user needs.
+实现依据：im-services.sh:153。
+
+## 可继续讨论的问题
+
+- 能自动化安全执行的最小双账号冒烟有哪些操作？
+- 如何把启动失败和运行后退化设置成不同告警？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

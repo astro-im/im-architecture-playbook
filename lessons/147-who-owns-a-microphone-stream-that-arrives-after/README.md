@@ -1,27 +1,32 @@
-# Who owns a microphone stream that arrives after Leave?
+# 用户已经退出语音房，麦克风授权迟到才成功，谁负责释放？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Who owns a microphone stream that arrives after Leave?](./assets/cover-16x9.jpg)
+![用户已经退出语音房，麦克风授权迟到才成功，谁负责释放？](./assets/cover-16x9.jpg)
 
-A user asks to speak in room A. While the browser is waiting for microphone permission, they leave and enter room B. Now they click Allow. A check that merely asks “are we in a room?” returns true. Publishing the resulting track would attach a request made in A to an entirely different audience.
+**TL;DR**　离房不会自动取消浏览器的权限回调。应用需要同时处理已建立的音轨，以及退房后才返回给旧会话的采集结果。
 
-## Give every join its own lifetime
+## 构造一次可控的逆序
 
-Associate the capture request with the specific room session that initiated it. A room ID alone can even be identical across two successive visits. When capture returns, ask whether that particular join is still active. Only a valid session with a usable track can proceed to publishing audio and registering the user as a speaker. A user who declines permission can stay connected as a listener.
+用延迟 Promise 代替采集，保留它的 resolve。用户在房间甲点开麦时不立即返回，先执行 leave，再进入房间乙，最后让甲的采集成功。仅用“页面当前有一间房”判断会把甲的音轨挂到乙，核对的身份应是发起采集的那次入房。
 
-Leaving has two cleanup paths. For tracks already attached, the ordinary exit releases vendor media resources and local capture, then clears membership in the community channel. For a pending browser request, there may be nothing to release yet. Its completion handler becomes responsible for disposing of whatever arrives after exit. A callback that only returns early leaves the microphone open even though the application skipped publishing.
+![把麦克风授权延迟到退房之后，谁来关闭音轨示意图](./assets/diagram-1.png)
 
-![A microphone request completing after its room session ends](./assets/diagram-1.png)
+## 资源由持有它的适配器释放
 
-## Return the resource to the adapter that understands it
+不同厂商交回的对象不一样。已有适配器测试对 Agora 音轨检查 close，对 ZEGO 返回的流取出轨道检查 stop。返回太晚时，都应释放且不再调用厂商发布方法。频道层同样不应为退出的用户登记发言状态。
 
-Providers expose different capture objects. In the existing adapter tests an Agora track has a `close` operation. For a ZEGO stream, the adapter obtains its tracks and calls `stop`. Each operation should run on the capture returned to the stale request. The current room's active track may be perfectly healthy and belong to someone who deliberately turned the microphone back on.
+## 保留足以区分故障的断言
 
-Replace the microphone acquisition in a component test with a promise whose resolver the fixture retains. Start acquisition in A, complete Leave, join B, then resolve A's promise with a track that records disposal. Assert that the track was released, the adapter made no publish call for it, and no speaking-state update went to the channel. Run the same fixture with permission denied, then with a successful grant while the original session remains active. These orderings distinguish cleanup, listening and normal publication.
+模拟麦克风拒绝时，用户应可继续收听；模拟允许但已经退房时，旧资源应被回收；模拟仍在原房时，才进入正常发布路径。组件与适配器测试覆盖迟到授权，真实厂商之间的双端听说属于另一项待验收工作。
 
-Web component and adapter tests cover late permission and exit. Real two-way audio using credentials for each of the three providers remains a separate integration check. A stopped fake track can establish ownership behavior without saying anything about what another participant actually heard.
+**核对依据**　已实现.md:15
+
+**适合接着讨论的问题**
+
+1. 浏览器权限弹窗无法同步取消时，资源所有权应由谁管理？
+2. 如何测试离房后迟到的 MediaStream 被正确释放？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

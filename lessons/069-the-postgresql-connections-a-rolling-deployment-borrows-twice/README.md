@@ -1,29 +1,33 @@
-# The PostgreSQL connections a rolling deployment borrows twice
+# 滚动扩容前，怎样把新旧进程一起算进 PostgreSQL 连接预算？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The PostgreSQL connections a rolling deployment borrows twice](./assets/cover-16x9.jpg)
+![滚动扩容前，怎样把新旧进程一起算进 PostgreSQL 连接预算？](./assets/cover-16x9.jpg)
 
-A service runs happily with two replicas and a database pool of ten connections per process. During a rollout, two new processes start while the old two are still draining. The final replica count is still two. For part of the release, four pools can reach the same PostgreSQL primary. That interval is where an apparently modest configuration can run out of room.
+**TL;DR** 连接预算按数据库端点和滚动共存副本计算。稳态值、旧新重叠值、真实观测峰值分别记录，可以解释为什么上线步骤触碰约束。
 
-![How overlapping old and new pools draw on one database connection budget](./assets/diagram-1.png)
+![同库连接预算：旧实例、新实例、管理和恢复余量](./assets/diagram-1.png)
 
-## Draw the budget at the database endpoint
+## 按数据库端点验算滚动峰值
 
-List the destination of every pool used by every process role. A single service might have separate read and write pools. If both connect to the same database instance, both maxima belong in that instance's budget. If their targets differ, calculate each target independently. Include background jobs, backup and migration connections, maintenance sessions and room to investigate a degraded rollout.
+举个假设。旧两实例和新两实例在同一时刻共存，每个进程到同一主库的池上限均为 10 条，仅这一个角色就需按 40 条估算。若另有 8 条已规划的后台连接和 6 条运维余量，合计预算 54 条。连接池按需创建时，数据库实际连接数可能较低。
 
-In the two-old, two-new example, four pools times ten gives an application allowance of 40. Add eight planned background connections and six for operational headroom. This illustrative budget comes to 54 for the primary. Pools that open on demand can show far fewer live sessions during a quiet release. That measurement and the configured maximum answer different questions when the next batch starts under traffic.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 预算单位 | 每个实际数据库端点汇总可达连接池 | 不能只把不同库的池上限都加成同一个值 |
+| 进程重叠 | 旧进程、新进程和管理操作同时存在 | 只计算期望副本数会低估升级窗口 |
+| 观测 | 活动连接、池等待、失败和恢复时刻 | 池的最大值不能代表实时活动数 |
 
-## Count a draining process until its pool closes
+## 如何在测试环境复核
 
-Stopping new traffic to an old replica leaves existing work and connections intact. A borrowed connection may still be serving an in-flight request. An idle pool may remain connected until shutdown. Record deployment concurrency and how long old and new processes coexist. A calculation based on the target replica count quietly assumes the overlap lasts zero seconds.
+1. 给部署过程拍三个快照：替换前、新旧重叠、旧进程退出后。分别记进程数、单池上限、数据库端总连接和使用中的连接。
+2. 在旧进程停止接收流量但仍有借出连接时再看一次账。只有排空且池释放，才可把这部分占用从下一批预算扣除。
 
-Take three snapshots in a test rollout. Before replacement, count the processes, their effective pool limits and sessions at the database. Repeat during overlap and after the old processes exit. At each point, distinguish open database sessions, sessions doing work, pool checkouts and waiting borrowers. Compare sources reported by PostgreSQL with the roles in the budget.
+## 可继续讨论的问题
 
-## Let release of capacity govern the next batch
-
-During a small-batch rehearsal, keep observing after the old process leaves the traffic rotation. Advance when the database shows the expected capacity has returned and the next batch fits with the reserved allowance intact. Record the observed peak and the configured overlap bound separately. Those numbers explain both what happened during this rollout and what a busier rollout could demand.
+- 健康但闲置的旧进程为什么也占连接？
+- 滚动并行度和 minIdle 应该谁先改？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

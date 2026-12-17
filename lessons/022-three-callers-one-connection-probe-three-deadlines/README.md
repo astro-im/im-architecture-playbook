@@ -1,29 +1,33 @@
-# Three callers, one connection probe, three deadlines
+# 一个 ensureConnection 藏着多少坑？并发建连合并与连接“金标轨迹”自动化验收
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Three callers, one connection probe, three deadlines](./assets/cover-16x9.jpg)
+![一个 ensureConnection 藏着多少坑？并发建连合并与连接“金标轨迹”自动化验收](./assets/cover-16x9.jpg)
 
-A resumed app refreshes its inbox, an open group and its synchronization cursor at once. All three call `ensureConnection`. The account ends up online and every view updates. You can still have shipped a bug that ran three handshakes in parallel. A final connection snapshot hides both the excess work and the order in which individual callers completed.
+**TL;DR**　同代连接健康探测可以合并，每个调用都有自己的截止时间，且只结算一次。金标轨迹应同时记录底层动作、各调用结果和最终快照。
 
-## Share the work within one session generation
+## 复用工作不等于共用一个倒计时
 
-The first eligible caller can own a connection attempt or health probe. Other callers checking the same generation attach to that work. They carry their own deadlines. The inbox might give up after two seconds while a sync task is willing to wait fifteen. Removing the short waiter should leave the shared operation available to the longer waiter. A caller for a new login generation needs its own context.
+设计里的例子包括短等待者与长等待者。让甲只等两秒，让乙等十五秒，两者进入同一健康代次。推进到甲截止，断言只有甲退出；随后交付本代有效 PONG，观察乙是否按自身会话状态完成，以及探测计数是否仍为一次。
 
-For a health check, hold the matching PONG until the short deadline passes. At that instant the first caller should already have a terminal result. Release the PONG before the long deadline. Only the still-eligible waiters can benefit. Record both waiter results and the count of underlying probes, because one successful PONG alone says nothing about how many probes were launched.
+另外单测主动关闭和销毁：先记录最后一个合法事件，再推进旧时钟，确认没有延迟拨号或迟到结果覆盖终态。轨迹文档给出刺激、预期事件和最终快照，版本实测要另外记录执行结果。只比快照末值会把重复拨号和等待者误结算都漏掉。
 
-![Shared connection work and independently settled waiters](./assets/diagram-1.png)
+![两个 ensureConnection 等待时间不同，怎么共享一次探测的原理图](./assets/diagram-1.png)
 
-## Describe an expected trace
+## 对照用例与期望结果
 
-A golden trace is a saved sequence of expected events under fixed inputs. Give the connector and clock deterministic behavior. Start three same-generation requests while the first connection is pending. Assert one physical attempt, attach events for the other callers, one completion for each caller and the expected final snapshot. Record the initiating session on the underlying work so a late completion can be attributed after a logout.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 启动三次相同会话的连接请求 | 底层一次连接，每位调用者按各自期限结算 | 验证并发任务合并 |
+| 首次认证失败 | 每位等待者结算，进行中的任务清理 | 后续合法发起可得到自己的结果 |
+| 完成销毁后推进模拟时钟 | 旧计时器不再发起连接，状态保持已终止 | 验证销毁边界 |
 
-Now repeat with authentication failure. Every eligible waiter should settle, and the finished operation should release its registry entry. The next legitimate attempt must be able to create fresh work. Otherwise an old rejected promise can make a healthy session look permanently unavailable.
+## 可承接的讨论
 
-## Test after the last callback
-
-Destroy the session with an outstanding timer, capture the terminal snapshot and advance the clock. No old timer should initiate a new connection or overwrite a later session. Keep event counts as well as the snapshot for this case. A client could reconnect briefly and close again, ending in exactly the same state. Device integration tests can then investigate real scheduling jitter without having to rediscover which event sequences are legal.
+- 你们的连接合并测试断言的是拨号次数还是最终状态？
+- 如何证明终止后旧计时器不会继续连接？
+- 金标轨迹里哪些事件应该跨客户端保持同样的业务含义？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,27 +1,37 @@
-# When a short cache page hides older messages
+# 点“加载更早消息”为什么总翻不到底？本地快照缓存契约与服务端历史强拉策略
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![When a short cache page hides older messages](./assets/cover-16x9.jpg)
+![点“加载更早消息”为什么总翻不到底？本地快照缓存契约与服务端历史强拉策略](./assets/cover-16x9.jpg)
 
-A user taps **Load earlier** in a chat that has weeks of history. The browser or phone returns two familiar messages and the scroll stops. Those two messages establish how much of the requested window survived in local storage. To know whether the user has reached the beginning, the client needs to know how that window was filled and what the history service actually returned.
+**TL;DR** 文件里的缓存行只是当前本地范围，显式翻页按协议判断能否补齐。用本地短页、网络返回和错误终态表达三种可区分的结果。
 
-![A partial local page, the exclusive sequence bound and the history fetch](./assets/diagram-1.png)
+![本地快照命中、服务端补页、错误与权限边界](./assets/diagram-1.png)
 
-## Walk a single request through the cache
+## 关键路径与边界
 
-Consider a Native client in a mode that allows network history. It asks for 20 messages before sequence 100. Only sequences 95 and 96 match locally. A local snapshot is a good way to put existing content on screen promptly. The explicit request to scroll back still needs to be resolved. With a full local page the client can return it directly. For a short page, fetch against the requested sequence boundary using the identity appropriate to this chat.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 本地满页 | 返足一页本地记录 | 命中部分记录不代表历史完结 |
+| 本地短页 | 用正式身份和正序号边界补请求 | 不要用客户端时间做翻页游标 |
+| 错误与删除 | 服务端结果和删除水位分别处理 | 断网及无权限不能冒充空页 |
 
-A direct chat uses its canonical `conversation_id`. Group history uses the group's `target_id`. When a provisional ID has yet to resolve, expose that condition to the caller so it can wait or retry. Treating it as a successful empty query would leave the user at an imaginary beginning.
+例如 before_seq=100、limit=20，本地只命中 95 和 96。联网模式下，Native 接入要求用单聊正式 conversation_id 或群 target_id 请求历史，收到响应后写库并按原边界回读。下一次分页的边界取本页最小有效序号。如果服务端拒绝，要把错误交给调用方；即便本地仍能显示两条，界面也不能据此宣布到顶。
 
-After a successful fetch, persist the returned messages, then reread the window before 100 using the original limit of 20. That read combines local and newly fetched data and applies the same boundary to both. Use the smallest valid sequence on the resulting page as the exclusive upper bound for the next request. Wall-clock corrections have no place in that calculation.
+## 可复查的验收用例
 
-## What can the scroll control promise?
+1. **短页上翻**。准备一个有历史的合成会话，本地只保留两条更早消息，取一页。预期抓到所属会话的历史查询，回来的记录持久化并补齐。
+2. **断网短页**。对同一会话断开授权测试网络，再点加载。预期展示可理解的失败或可重试状态，不能提示已到顶。
 
-Turn off the network with those same two messages cached, then request the page again. The UI can keep showing them while offering a retry. A denial from the history service needs its own result. A server-enforced clearing boundary may legitimately limit the accessible history. A local clearing marker on its own cannot explain the outcome of an explicit network-enabled request.
+Native 文档记录了接入缺口和验收标准。使用方需在当前制品和真机上证实具体行为，不能只凭文档中的预期当作验收。
 
-For an acceptance run, capture the conversation or group identity, upper bound, page limit, response and persisted sequences. Repeat with the network unavailable and verify what the caller reports in each case. The Native integration notes describe gaps and acceptance criteria. Evidence for a particular app version requires running that build on a device and tracing the request through its local reread.
+实现依据：联系人缓存契约.md、2026-11-15-load-older-must-pull.md。
+
+## 可继续讨论的问题
+
+- 页面可否先展示本机两条，再异步补入其余历史？
+- 服务端确认没权限时，是否应该隐藏先前缓存？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

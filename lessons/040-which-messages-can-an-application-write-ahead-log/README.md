@@ -1,29 +1,36 @@
-# Which messages can an application write-ahead log recover?
+# 写入途中进程重启了，哪些消息能从 WAL 恢复？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Which messages can an application write-ahead log recover?](./assets/cover-16x9.jpg)
+![写入途中进程重启了，哪些消息能从 WAL 恢复？](./assets/cover-16x9.jpg)
 
-Imagine three messages when a messaging process exits. A is waiting only in an in-memory queue. B has a complete record in an application write-ahead log, synchronized to disk. C already has a committed database row, but the consumer checkpoint still points behind it. Asking whether “the WAL survived” gives one answer for the file and three different answers for these messages.
+**TL;DR**　这是一份针对应用层预写日志方案的验收设计。能恢复哪条消息，取决于故障前哪些字节已持久化、消费位置走到哪里，以及重复写入能否识别原记录。目标入口是否启用该方案仍需单独核验。
 
-## Establish where recovery can start
+## 先定义“写好了”的边界
 
-This is an acceptance exercise for an application-level log design. Verify that the send entry under test actually appends to that log. An ordinary group send that saves locally and submits an asynchronous PostgreSQL task has its own acknowledgment contract. The database's internal WAL also serves a different purpose from an application log of pending work.
+方案把序列化的消息与校验信息追加到日志文件，按配置逐条或分批执行 fsync。写进内存缓冲、追加系统缓存、完成持久同步，分别是不同事件。测试夹具给每条消息一个合成业务编号，另记录所在文件、偏移和已确认的同步位置。这份表用于重启后对账。
 
-Give each message a synthetic business identity. For every application log entry, record its file, offset, validation data and the highest position covered by a completed synchronization. Appending bytes to a buffered file and completing `fsync` are distinct events. With grouped synchronization, an entry can be visible to a reader while the operation that establishes the promised durability is still pending.
+![内存、已同步日志、数据库与检查点的恢复边界](./assets/diagram-1.png)
 
-![Three recovery positions for memory, a synchronized log and a lagging checkpoint](./assets/diagram-1.png)
+## 三个故障点逐个切断
 
-## Stop at the boundary being tested
+| 停止位置 | 重启时在何处找证据 | 期望验证 |
+| --- | --- | --- |
+| 只有内存任务 | 查持久日志和数据库是否确无该编号 | 两者都无记录时，本地日志没有可供重放的输入 |
+| 日志已同步，数据库尚无记录 | 由检查点定位到完整记录，查记录校验、编号与偏移 | 恢复器读出原记录，落库后可以按相同业务身份查到 |
+| 数据库已提交，检查点仍滞后 | 重新读取相同记录，比较重放前后的行数和检查点 | 已有行得到识别，正文没有第二份，处理位置最终推进 |
 
-For A, restart and look for its identity in both the persistent log and PostgreSQL. If neither contains it, the application log has no input to replay. A client outbox might be able to retry using the original intent. Verify that mechanism separately.
+第三种情况不能把所有唯一冲突一概记为成功。遇到序号占用或不同业务身份时，要按实际约束分类；只有能确认是原记录，才有依据把它当作已完成。方案还设计了独立的失败记录与重试路径，应保留可追踪的失败偏移。
 
-For B, resume from the checkpoint and verify the complete record at the recorded offset. Run the consumer and query the database by the original business identity. A successful restart establishes that this record could be read and processed on the same readable disk. Power loss during a batch sync and loss of the disk require separate failure models.
+## 区分进程重启与介质故障
 
-For C, expect the old checkpoint to bring the consumer back to an already processed entry. Compare its business identity with the stored row. An unrelated message occupying the same conversation sequence is a conflict requiring investigation. For a genuine replay, the exercise passes when the body remains stored exactly once and the checkpoint moves beyond the entry. Preserve the offset for any failed record so a later retry can be traced.
+在同一块可读磁盘上关闭并重启进程，可以验证扫描、重放与幂等。它无法量出掉电时最近一次批量同步的风险，也不能代表本地磁盘损坏后的恢复能力。若业务对发送者承诺了某个持久化级别，还应把回执时刻与日志同步时刻并排登记。当前群入口可见的是异步 PG 调用，不能直接套用 WAL 方案的回执语义。
 
-If the product promises durable acceptance to the sender, include the receipt timestamp and synchronized log position in the evidence for each case. Those observations establish which messages had crossed the promised boundary when the process stopped.
+**可承接的问题**
+
+- 批量 fsync 时，业务回执应该关联哪个已同步位置？
+- 怎么区分重放命中原记录和另一条消息占用了相同序号？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,29 +1,32 @@
-# Who gets to see the green dot?
+# 那个小小的“在线绿点”为什么最耗资源？好友上下线推送、群成员在线与隐私开关
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Who gets to see the green dot?](./assets/cover-16x9.jpg)
+![那个小小的“在线绿点”为什么最耗资源？好友上下线推送、群成员在线与隐私开关](./assets/cover-16x9.jpg)
 
-Maya sends a message from her laptop. A friend opens their contact list and sees her as offline. Both observations can be correct. The gateway knows about Maya's connections. Her friend receives a presence result filtered through the visibility policy Maya chose. A group member looking at the same person uses a third query, with a different permission check.
+**TL;DR**　好友页开着时，消费首次上线和最后下线事件；进入页面、刷新或重连时，查询快照来纠偏。Web 群列表按群资格查询成员。把三条路径混进同一个断言，回归测试很容易误判。
 
-## Count transitions across devices
+## 用三次连接变化检查好友事件
 
-Suppose Maya signs in on her phone, adds a laptop, and later closes the phone app. To her friends she has been continuously online. Only the first connection and the last disconnection can change that presence bit. Before sending either event, the contact service checks visibility and blocking rules, then targets friends who are currently connected.
+准备在线的甲、乙两个好友，乙允许好友查看在线。乙先用手机上线，再用电脑上线，最后依次断开手机和电脑。甲应该看到一次变绿和一次熄灭。第二台接入以及只关掉第一台都没有改变「乙至少还有一台在线」的事实。独立验收记录已验证好友推送及隐藏控制，精简安卓包能消费该变化。
 
-A friend who misses the event can request a snapshot when reopening the page or reconnecting. With presence hidden, the friend query returns offline and an empty region. A batch request must enforce that rule for each target individually. Mixing one visible contact with one hidden contact makes a better regression test than querying two visible accounts. Web and mobile use the same persisted setting, and a failed save should restore the previous switch position.
+![好友在线事件的可见范围](./assets/diagram-1.png)
 
-![Presence visibility for friends and group members](./assets/diagram-1.png)
+## 让事件丢失一次，再验快照
 
-## Give a group its own roster
+甲暂时断网，乙在这段时间下线。恢复后打开好友页，以重新查询的结果纠正旧绿点。再让乙隐藏在线：好友查询应给出离线且无地区，隐藏期间的设备连接变化也不应推给甲。切换隐私开关本身没有补发事件的承诺，因此不能用「一按开关，另一页瞬间灭灯」作为验收条件。
 
-The web group-member view first checks whether the viewer belongs to that group. A fellow member can be eligible for this query without being a friend. Keep results scoped to the selected group so that a late response from the previous room cannot populate the new roster. If the viewer loses connectivity, retain member names and represent status as unknown. A failed lookup says something about the lookup itself.
+## 同一个乙，换到群成员页
 
-## Test a missed event deliberately
+用与乙同群、没有好友关系的丙打开群成员列表，再用群外账号做对照。独立环境已有同群非好友可查、群外拒绝、切群结果隔离的记录。断开丙的连接时，页面应保留未知状态，避免把自己断网解释成乙离线。主动订阅任意用户状态则不在这些能力内。
 
-Use a visible friend pair. Connect two devices for one user and close them one at a time. Expect one transition to online and one to offline. Disconnect the observer during the last transition and reopen the page to exercise snapshot repair. Next, enable hiding and read presence again. Changing the privacy setting carries no promise of an immediate corrective push.
+**核对依据**　REQ-0025-在线展示隐私与在线订阅.md / REQ-0081-好友上下线推送接到绿点.md / REQ-0082-Web群会话独立与群成员在线.md
 
-The recorded Android acceptance covered presence events and hiding. Separate web tests used four accounts and two groups to check roster access and isolation. Those results support the specific friend and group views described here. An API for subscribing to arbitrary accounts' presence is outside their scope.
+**适合接着讨论的问题**
+
+1. IM 在线对自己、好友和群管理员的含义为什么不同？
+2. 绿色圆点的批量查询怎样检查隐私回归？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

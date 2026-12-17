@@ -1,27 +1,37 @@
-# A conversation comes back. How much history comes with it?
+# 会话删掉又来新消息，哪些历史应该恢复？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A conversation comes back. How much history comes with it?](./assets/cover-16x9.jpg)
+![会话删掉又来新消息，哪些历史应该恢复？](./assets/cover-16x9.jpg)
 
-Ada removes a direct chat after message 50. The next day Ben sends message 51 and his name appears in her sidebar again. She wants to read the new message. She also expects the chat to honor yesterday's deletion. Both expectations are compatible if the system remembers who removed the conversation and how far their deletion reached.
+**TL;DR** 恢复的是用户视角下的会话行。被保留的历史删除水位继续过滤旧消息，另一侧会话行和显示不因这次操作变化。
 
-![A user's restored conversation row and the retained history deletion boundary](./assets/diagram-1.png)
+![用户视角软删除、收到新消息、会话恢复及历史水位](./assets/diagram-1.png)
 
-## Restore the row for the person who removed it
+## 关键路径与边界
 
-Deleting a direct conversation soft-deletes the initiating user's conversation row. Ben has his own row, display name and visibility state. A deletion by Ada should leave his list alone. Her soft-deleted row can still participate in incremental list synchronization so her clients learn about its removal.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 范围 | 删除与恢复都作用于当前用户行 | 无权替对方删除或恢复会话 |
+| 新消息 | 恢复原用户视角的会话并推进同步序号 | 不因为新建操作产生两条相同会话 |
+| 旧消息 | 落库时检查历史删除水位 | 回放历史不能使删除前内容重新可见 |
 
-The next incoming message goes through the existing path that ensures a conversation exists. For Ada, that path should restore the original row, use the appropriate public display name for its title, and advance her conversation-list `sync_seq`. Creating a second logical conversation would split new activity from the original identity. Overwriting Ben's row would extend the scope of Ada's action to someone who never took it.
+假设甲删会话时，最后一条消息序号是 50。乙再发 51，甲的会话行可重新出现。故意让含 49、50 的历史页晚于 51 返回，刷新后甲仍应只看到 51。这里比较的是消息序号；服务端推进的 sync_seq 用来让甲收到会话行变更，两种数值不能混算。
 
-## Check the deletion boundary before storing history
+## 可复查的验收用例
 
-Now delay a history response containing 49 and 50 until after 51 has arrived. If an SDK accepts that response just because the conversation is visible again, Ada's next refresh can bring back the messages she removed. The SDK should compare incoming message sequences with the retained deletion boundary before writing them locally. Both 49 and 50 fall within the deleted range. Message 51 is eligible. The equality case matters because sequence 50 was the last message covered by Ada's action.
+1. **单侧删除与来信**。A 删除单聊，B 保持原列表，随后 B 发送一条新消息。预期 A 会话重新可见，B 视角不变，A 只看到符合删除边界的消息。
+2. **迟到旧页**。恢复之后注入删除前历史的一次测试回放，再刷新。预期旧历史被约束在删除水位之前，未写回本地显示。
 
-Two counters participate in this example. The deletion boundary uses message sequences within this chat. The list sequence tells Ada's clients that a conversation row changed. Comparing an item of history with the list's `sync_seq` would make a decision about the wrong stream of events.
+REQ-0074 提供功能和验收标准，记录为开发分支待走查。真实双账号取数仍需验证。
 
-For acceptance, record both users' lists before deletion, after deletion and after the new send. Then release the delayed page and reopen Ada's client. Expect one restored row, the correct display name, message 51 and neither older message. Ben should retain his own conversation view throughout. The behavior and checks are specified on a development branch. Retrieving and comparing the results from two real accounts remains outstanding.
+实现依据：REQ-0074-单聊标题不再显示登录账号.md:32。
+
+## 可继续讨论的问题
+
+- 删除水位与已读水位相遇时分别怎么保存？
+- 重新恢复会话后，免打扰和置顶应由谁决定？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

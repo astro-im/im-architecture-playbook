@@ -1,27 +1,39 @@
-# Four IDs to follow when a chat send is retried
+# 一次发送有哪几个 ID？顺着一条消息找到去重键
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Four IDs to follow when a chat send is retried](./assets/cover-16x9.jpg)
+![一次发送有哪几个 ID？顺着一条消息找到去重键](./assets/cover-16x9.jpg)
 
-Alice sends “arrived” from her phone. An application request times out and the outbox tries again. The request log contains two entries, yet the conversation shows a single bubble. Counting requests cannot settle whether the database contains one message or two. Start by giving the two attempts names and noting which identities survived the retry.
+**TL;DR**　在单聊消息主表里，应用、发送者和客户端消息编号构成一项业务唯一约束。重发时先查这三个值，再看服务端编号和会话序号。数据库行主键另有自增字段。
 
-Call the application correlation IDs R1 and R2. Each identifies the caller waiting for a reply to a particular attempt in this example. A transport-level retransmission can have its own rules, and an MQTT packet identifier belongs to a protocol exchange on its connection. Neither field tells the database that Alice intended to send only one chat message.
+## 把一条发送意图展开为两行
 
-## Follow the identity the outbox kept
+设发件箱保留的客户端编号是 C7。甲写出业务请求 R1，等不到回包，又用 R2 发起一次尝试。R1、R2 是本例给两次请求起的名字。排查的第一步，是确认客户端第二次仍带 C7，并且应用和发送用户也与第一次相同。换了客户端编号，数据库看到的是另一组输入。
 
-Give the original chat message a client ID of C7. On the second application attempt, the outbox reuses C7. The direct-message table enforces uniqueness on `(app_id, from_user_id, client_msg_id)`. Query those three values together. The table's auto-increment row key serves a separate purpose. If the retry logic creates a new client ID while rebuilding the message, it has also changed the input to the uniqueness check.
+![两次尝试怎样关联到同一个业务唯一键](./assets/diagram-1.png)
 
-Two more fields become useful downstream. The server message ID locates the stored message and correlates it with a forwarding record. The conversation sequence places it in a particular history stream and identifies gaps during catch-up. A collision on a sequence position merits inspection even if the application has also seen a duplicate client ID elsewhere.
+| 字段 | 用它回答的问题 |
+| --- | --- |
+| 业务关联号 | 这次回包应交给哪一个等待者？ |
+| 客户端消息编号 | 同一发送者在同一应用内是否已经登记这次意图？ |
+| 服务端消息编号 | 在转发记录或历史结果里如何定位这条消息？ |
+| 会话序号 | 它排在这个会话的哪里，补拉从哪个位置开始？ |
 
-![Request correlation, server identity and conflict checks in a retried send](./assets/diagram-1.png)
+## 真正值得查的是去重范围是否一致
 
-## Make the in-memory filter meet the database constraint
+单聊表的 `UNIQUE(app_id, from_user_id, client_msg_id)` 与自增主键并存。同一写入器的批处理阶段还用一个集合过滤客户端编号，集合中比较的是编号本身。于是同一批次里若允许来自不同发送者的同名编号，内存筛选的范围就可能大于数据库约束。先核实上游分批规则，才能判断这种差异是否会影响正常流量。
 
-The batch writer also filters duplicate client IDs using an in-memory set. Its comparison uses the ID alone. Whether this is safe depends on how the upstream code groups messages into a batch. Two different senders may both choose C7 without violating the direct-message table's composite constraint.
+## 用三组输入追到数据库
 
-Use three fixtures. First, place Alice's two attempts in one batch and record the count before and after filtering. Then send the same pair in separate batches to exercise database uniqueness. Finally, place Alice's C7 and Bob's C7 together. Check whether that input can reach the writer through the normal batching rules and query the database under each sender. Report which identity was present on each surviving row and which sequence it occupies. Those observations distinguish an intentional retry from an accidental drop across senders and give a missing-message investigation somewhere specific to start.
+同一发送者复用 C7，先放进一个批次，再拆成两个批次。前一组观测内存筛选，后一组观测持久化边界。第三组用两个发送者各发 C7，比较批次过滤前后的条数，以及最终数据库中按三元组查询的结果。每组同时记录落库的服务端编号与会话序号，分开报告业务唯一冲突和排序唯一冲突。
+
+这组测试只针对单聊主表与该批量写入方法。分析群消息或其他领域时，应重新查目标表和真实写入入口。
+
+**可承接的问题**
+
+- 怎样检查批内去重与数据库唯一约束覆盖了同一范围？
+- 为什么仅看两次请求的服务端日志，无法判断用户是否重复发送？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

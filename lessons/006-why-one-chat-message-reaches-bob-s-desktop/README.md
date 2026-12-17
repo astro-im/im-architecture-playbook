@@ -1,25 +1,49 @@
-# Why One Chat Message Reaches Bob's Desktop Before His Phone
+# A 手机发一句话，B 的手机和电脑分别经过哪些服务？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why One Chat Message Reaches Bob's Desktop Before His Phone](./assets/cover-16x9.jpg)
+![A 手机发一句话，B 的手机和电脑分别经过哪些服务？](./assets/cover-16x9.jpg)
 
-Alice texts Bob, “I'm here.” His desktop chimes immediately. His phone shows the message when he opens the app on the train. To explain the gap, you need the identity of the stored message and the delivery history of each device. A timestamp from Alice's gateway tells you when her request arrived there. The two appearances on Bob's screens happen farther downstream.
+**TL;DR**　导航负责引导接入，长连接网关负责转交业务，消息服务管理正文，在线转发和稍后拉取让同一条消息出现在两台设备上。
 
-## Separate startup from the send
+## 复现场景与观测记录
 
-When Alice first opens the app, discovery gives her a gateway to try. The gateway accepts the connection and keeps the context it needs to handle requests on that socket. If Alice sends another message tomorrow over a connection that is still open, the request goes straight to the gateway. Searching for a discovery call beside every send would leave perfectly good sends looking incomplete.
+A 和 B 在聊天。A 发了“我到了”，B 的电脑立刻响了一声，锁屏的手机打开后才看到同一句话。排查这类问题时，先把 A 怎么连上服务、消息正文怎么写入、B 的两台设备怎么收到分开看。只翻一份网关日志，很容易把后面三件事都算成“接入失败”。
 
-The gateway hands a direct send to the messaging service. That service handles the message identity, its place in the conversation, and the write. From here on, the server message ID gives you a way to follow this particular text. A second device belonging to Alice may also receive an update. Label the user and device role for each forward, or a sync event on Alice's laptop can look remarkably like a delivery to Bob.
+下表使用演示数据，验收时可把“观测”替换成实际事件、日志字段或测试断言。
 
-![Checks for gateway discovery, server message identity, and forwarding to an online desktop.](./assets/diagram-1.png)
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| A 首次启动 | 导航返回接入信息，网关记录建连结果 | 这一组记录可以说明入口发现和连接建立 |
+| B 电脑在线 | 业务记录给出服务端消息 ID，电脑侧记录处理同一 ID | 能把服务处理和单设备收到串起来 |
+| B 手机稍后打开 | 手机的拉取请求从本地游标出发，历史响应中出现同一 ID | 能区分历史补拉与此前是否发生在线转发 |
 
-## Reconstruct two device histories
+![一句消息走了哪些服务原理图。导航负责引导接入，长连接网关负责转交业务，消息服务管理正文，在线转发和稍后拉取让同一条消息出现在两台设备上。](./assets/diagram-1.png)
 
-On Bob's desktop, look for the client handling the forwarded body or update. Join that record to the server message ID. On the phone, capture the cursor it sent when it reconnected and the history response containing the same ID. Now you can explain which path brought the message to each device. The history response alone leaves an earlier attempted live forward an open question.
+## 第一次连线，先找到接待的人
 
-To test the distinction, keep the desktop connected, disconnect the phone, send a single text, then reconnect the phone. Record separately when each device processes the message and when its conversation list changes. A stale preview after the body appears points you toward list synchronization. For a deployment with several gateways, also check the routing record for each device. A gateway's ability to forward to a user establishes what it can do with connections on that node. A cross-node trace needs evidence of how the destination node was chosen. This experiment explains the path of one message. A latency distribution requires repeated measurements under a defined load.
+客户端启动时先向导航服务拿接入信息，再与选中的网关建连。第二天 A 沿一条已经可用的连接发消息时，这条业务请求可以直接进入网关。把这两段时序分开画，就能判断是在找入口时失败，还是已经站在入口里却没有得到业务处理的结果。
+
+## 网关交给消息服务之后
+
+网关持有连接上下文，把单聊发送交给业务侧。消息服务处理消息身份、会话顺序和写入，后续转发带着服务端消息 ID。发送者端的其他在线设备也可以收到服务端同步通知，追日志时要带上设备角色，避免把给 A 自己电脑的同步误记成给 B 的投递。
+
+## 为什么两台设备会在不同时间出现
+
+示例里 B 的电脑在线，通过接入转发拿到正文或更新事件。手机后来上线，沿自己已有的游标向服务器拉取缺的历史。两条设备时间线可以不同，设备上同一条消息的识别仍依赖服务端消息标识。会话摘要与未读还要走各自的更新逻辑，UI 上“列表亮了”发生得早晚要单独观测。
+
+## 验收口径
+
+建议从两台设备的本地日志分别用同一服务端消息 ID 回查，再核对网关交给业务的时间。多端同步接入文档里的按用户转发只说明当前选定接入节点的处理能力，跨节点的设备定位需要依赖路由记录确认。这个时序适合解释功能和定位故障，容量与延迟还需要独立压测。
+
+**实现依据。** 《独立服务编写规范》的模块职责、《多端同步服务端接入文档》的其他设备转发、《本地运行》的双账号收发验证。
+
+## 可承接的讨论
+
+- 同一条消息在两台设备出现的时间差如何定位？
+- 一个设备收到但会话列表没有更新，应该先查哪个游标？
+- 导航失败与现有网关连接异常怎么分别记录？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

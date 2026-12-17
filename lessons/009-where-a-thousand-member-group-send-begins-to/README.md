@@ -1,29 +1,49 @@
-# Where a Thousand-Member Group Send Begins to Differ from a Direct Message
+# 单聊发一个人和群聊发一千人，从哪一步走上不同的路径？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Where a Thousand-Member Group Send Begins to Differ from a Direct Message](./assets/cover-16x9.jpg)
+![单聊发一个人和群聊发一千人，从哪一步走上不同的路径？](./assets/cover-16x9.jpg)
 
-Send “The meeting moved to three” to one colleague. Then send it to a group of a thousand. Both requests carry one piece of text. If the group send takes longer, a database counter showing one new message body might look puzzling. Counting bodies answers how much history was written. Finding out who could receive the update requires tracing a different part of the operation.
+**TL;DR**　单聊与群聊可共用编号、写入和查询能力，目标用户的选择与分发方式由业务场景决定。
 
-## Write one message into conversation history
+## 复现场景与观测记录
 
-Both paths validate the input, check permission for the particular conversation, identify the message, and give it a place in the conversation's sequence. For a group, a single stored body can serve subsequent reads of group history. Count body writes and their outcomes here. A slow storage call will affect this stage even in a group whose members are mostly offline.
+把一条“会议改到三点”发给一位同事，再发进一个假设有千人的群。两个入口都有输入校验、业务编号和写入；接下来一个目标用户可以直接定位，群消息则要先确定投递给谁。这一步会改变后续的失败类型和成本。
 
-## Identify the people, then their devices
+下表使用演示数据，验收时可把“观测”替换成实际事件、日志字段或测试断言。
 
-For a direct message, the request already names its target user. Once authorized, it can be routed to that user's active connections. One colleague may have a laptop and a phone online, producing two device destinations for a single recipient. Synchronization to another device owned by the sender deserves its own category in the trace.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 给 B 单聊 | 目标用户在业务权限检查后已确定 | 观察用户路由和该用户的在线设备选择 |
+| 向演示群发送 | 群服务完成群场景的成员选择，再交分发路径 | 候选成员数与写入正文条数分别统计 |
+| 群成员后来上线 | 依据自己的历史位置发起拉取并检查读取权限 | 区分离线补拉与在线转发的覆盖范围 |
 
-For a group message, the group service first determines eligible members under the group rules. Delivery then needs a route for each selected recipient. Keep the counts for candidates, attempted forwards, confirmed device handling, and skipped destinations separately. Record why a destination was skipped when that information is available. An account with muted notifications and an account with no connected device can both report hearing nothing, for different reasons.
+![单聊和群聊何时分流原理图。单聊与群聊可共用编号、写入和查询能力，目标用户的选择与分发方式由业务场景决定。](./assets/diagram-1.png)
 
-![The shared message write followed by direct user routing or group member selection.](./assets/diagram-1.png)
+## 写下的是一条业务消息
 
-## Check live delivery and later access separately
+发送请求经过场景相关的授权和内容检查后，服务端处理消息身份与会话顺序。群消息正文可以作为一条记录服务群历史读取。用“写了几条正文”和“打算通知多少人”两组计数验收，有助于看出高负载落在存储路径还是分发路径。
 
-Use a test group with an online member, a member who muted alerts, and a member who will reconnect later. For the muted member, observe the notification behavior and whether the message appears in authorized history. For the returning member, capture its saved history position and inspect the response to its catch-up request. A later successful read establishes access when that request ran. It leaves the outcome of any earlier live forward to the delivery trace.
+## 按接收用户找连接
 
-A thousand members is the scenario size here. To obtain performance figures for a deployment, check which routing path it uses, vary group size and connected-device count, and graph sender response time, storage results, and time to receipt per member separately. Those measurements show which stage changes as the audience grows.
+单聊请求的目标用户是确定的，后续可由接入侧定位该用户的设备。A 给 B 发送时，B 两台在线设备会让“接收用户数”和“在线连接数”出现差异；需要通知 A 的其他设备，也应作为另一类转发去记录。
+
+## 群聊分流包含业务规则
+
+群聊需要按群场景选择目标成员，再按接收方路由分发。示例里若有成员免打扰或离线，通知有没有响和成员能否在权限范围查询历史是两项观测。记录候选、实际交付和跳过原因，才能进一步定位某个成员为何未收到在线通知。
+
+## 验收口径
+
+“千人”是演示规模，文稿不提供吞吐结论。政策分发、群扩大、节点故障和跨端聊天各有不同成本，实际接入应检查当前环境启用的路由分支。做分组压测时，发送回执耗时、写入结果和成员送达耗时分开出图。
+
+**实现依据。** `GroupMessageService` 的群写入和分发、《统一消息写入管道架构设计》以及《单聊直接转发方案》。
+
+## 可承接的讨论
+
+- 单聊给两台设备和群聊给两个成员的分发记录有什么区别？
+- 群规模增大时应同时记录哪些存储与分发指标？
+- 群成员离线后如何确认历史仍可拉取？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

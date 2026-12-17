@@ -1,27 +1,33 @@
-# Creating app B while an administrator is still editing app A
+# 后台新建了应用，为什么应该留在原应用？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Creating app B while an administrator is still editing app A](./assets/cover-16x9.jpg)
+![后台新建了应用，为什么应该留在原应用？](./assets/cover-16x9.jpg)
 
-An administrator is reviewing users in app A and creates a new test app, B, in the same console. The dialog reports success. If the console quietly switched apps during creation, the next Save could land in B. If the header switched before the server accepted the change, it could label an edit to A as an edit to B. A safe interaction needs an observable result for each of those actions.
+**TL;DR**　创建返回新对象，切换确认新上下文；两者分别产生可观察结果。
 
-## Track three app identifiers
+## 把应用创建、切换与后续请求分开验收
 
-The application-management requirement distinguishes creating an app, establishing who can manage it and selecting the app for the current tab. After creation, the result should identify B and make it discoverable to the authorized administrator. The header should still identify A. Business requests from that tab should still target A. The server checks the caller's authority to create an app and the applicable app-count limit.
+测试建立三个观察点：创建结果中的新应用标识、当前标签页实际选中的应用、服务端处理业务请求所用的应用标识。在 A 创建 B 之后，第一项是 B，后两项仍应是 A；显式切换成功后才允许后两项一起变化。
 
-An explicit switch introduces its own success and failure cases. If switching to B fails, keep the administrator in A, explain the failed action and permit a retry there. When it succeeds, update the selection and send subsequent requests for B. A second tab that is still working in A needs to retain its own context.
+![创建应用与编辑上下文](./assets/diagram-1.png)
 
-![Creating an application while preserving the administrator's active editing context](./assets/diagram-1.png)
+## 让 A 的迟到请求遇到已经切换的标签页
 
-## Let an old response arrive after the switch
+REQ-0087 记录了浏览器与模拟接口的切换路径、数据库隔离专项及测试站验收。复核并发旧页面时，再人为延迟 A 的读取，切换到 B 后将该响应释放。核对顶栏、页面数据和修改请求归属，区分显示残留与真的跨应用写入。
 
-Start a read for A and hold the response. Switch the current tab to B, confirm the new selection and then release the response from A. Does an A user appear under B's header? Make an identifiable edit and read it back in both apps. One observation exposes stale rendering. The other reveals the destination of an actual write. Recording the app target when the request starts helps explain both outcomes.
+| 验证动作 | 观察结果 |
+|---|---|
+| 在 A 创建 B，留着另一张 A 标签页。 | 本页显示新应用标识，两个标签页当前仍为 A。 |
+| 让本页第一次切换失败，第二次成功。 | 失败后留在 A 并可重试；成功后本页请求指向 B，另一页仍指向 A。 |
 
-Now repeat with two test administrators whose permissions differ. Each should see only the apps within their scope. Assign distinct sample values to A and B, have the authorized administrators edit concurrently and inspect each stored result. The values make an accidental cross-app edit visible even if both requests return success.
+技术依据见《Admin 应用设置、创建与切换》及其测试记录。
 
-The requirement's browser tests use a simulated API to exercise creation, a failed switch, retry and success. The project also records database isolation checks and test-site acceptance separately. A mocked response can demonstrate what the header does when a switch fails. Confirming how two real accounts' writes are stored calls for its own account-level exercise and the corresponding evidence.
+## 可继续讨论的问题
+
+- 为什么创建应用成功不能隐式切换所有标签页？
+- 怎样验证两位管理员的并发修改没有串应用？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

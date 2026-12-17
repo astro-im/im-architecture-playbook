@@ -1,31 +1,32 @@
-# Why does another chat's traffic slow down my typing?
+# 群里每秒刷 50 条消息界面就卡死？IM 客户端“运行时数据流 + 页面投影”架构
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why does another chat's traffic slow down my typing?](./assets/cover-16x9.jpg)
+![群里每秒刷 50 条消息界面就卡死？IM 客户端“运行时数据流 + 页面投影”架构](./assets/cover-16x9.jpg)
 
-Open group A, scroll halfway through yesterday's conversation and start typing. Now send a burst of messages to group B from a second client. B's sidebar preview and unread badge should change. Your draft and scroll position in A should survive. This small experiment can distinguish a slow write from a view that redraws far more than the write requires.
+**TL;DR**　先量本地提交到订阅通知，再量通知到某一行绘制；输入延迟和缓存首屏要单列。把握手耗时混进首帧，会得到完全不同的优化结论。
 
-**TL;DR** A write to group B has two costs worth measuring independently. Time the SDK's commit and the UI work it triggers while someone is typing in group A.
+## 先搭一个可以辨别因果的样例
 
-## Give the list an owner that survives navigation
+用甲乙两个群，屏幕停在甲群中段。乙群连续接收，途中切断网络。保留壳层行模型的稳定标识，记录乙群摘要变更、甲群可见行重建、滚动锚点三项。乙群有更新时甲群整棵消息树反复重挂，排查方向就在订阅粒度与组件身份。
 
-In AstroIM's Web and Flutter page design, the signed-in application shell holds the rows used to display conversations and contacts. Changing routes can dispose of a particular view while leaving those rows available. On return, the view can paint what the shell already holds. When it has no rows loaded, the adapter queries the SDK's local snapshot. An empty result from that query is a meaningful time to display an empty state.
+![缓存首屏与增量补丁](./assets/diagram-1.png)
 
-Try that sequence offline. A connection banner can say that the client is reconnecting while yesterday's messages remain readable. If the list stays behind a spinner until the handshake succeeds, measure which dependency ties local rendering to the network.
+首屏可先读缓存，后续同步只更新受影响的行，连接状态单独展示。
 
-![Cached rows and incremental updates during reconnect](./assets/diagram-1.png)
+## 沿两条订阅查看更新面积
 
-## Count the work per committed change
+连接观察器只驱动状态点或提示条。领域事件应在持久化提交后补会话投影。Web 检查是否把连接状态塞进会清列表的 effect 依赖，Flutter 检查保活标签切换是否拆了订阅。高频路径里的全量排序、全表扫描和重复解码要单独采样。列表虚拟化能减少视图元素数量，未必能消掉每次事件的全量计算。
 
-When the SDK commits a transaction for B, its notification can update B's row by stable identity. Log the affected row and the visible items rebuilt in A. Also record whether the input retains focus and the same message remains under the scroll anchor. A connection-state transition should have a small audience, typically a banner or status dot.
+## 怎样核验首屏
 
-On Web, inspect effects whose dependencies cause the list to clear or resubscribe. On Flutter, check whether moving between kept-alive tabs tears down a subscription. A virtualized list can have few visible widgets and still spend time sorting its entire data set for each message.
+有缓存时让网络保持离线，记首个可读列表和随后握手完成的时刻；首次安装没有缓存时，应能在本地查询返回后从骨架转成空态。回网后确认旧行、输入与滚动位置继续存在。规范里的性能预算是验收线，测试报告还得写清设备和数据规模。
 
-## Measure what the user waits for
+## 可以继续讨论的问题
 
-Time the interval from local commit to notification and from notification to row paint. Measure keystroke-to-character latency alongside both. Time the first readable cached row on a repeat visit. Repeat on a fresh installation to observe the skeleton giving way to an empty result. A burst of 50 messages per second is a workload to try. Publish the device, number of conversations and measurements alongside any throughput claim. The architecture describes the intended update path. Only a run against a specific screen shows how much work it actually does.
+- 怎样证明是整表重建拖慢输入？
+- 为何同一页面在首次安装和离线二次打开时要分开测？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

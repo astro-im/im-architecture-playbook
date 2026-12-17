@@ -1,27 +1,30 @@
-# A read receipt should clear the right badge on the right device
+# 手机读了一个频道，电脑怎样只清对应频道的未读？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A read receipt should clear the right badge on the right device](./assets/cover-16x9.jpg)
+![手机读了一个频道，电脑怎样只清对应频道的未读？](./assets/cover-16x9.jpg)
 
-On a phone, a member reads part of channel A. On the same member's laptop, channel A still shows the old count, while the badge for channel B disappears. A generic “clear unread” signal cannot say whose reading position changed, where it changed or how far it advanced. Those details are necessary even when both devices are connected.
+**TL;DR**　频道已读按账号与频道持久化。只有写入成功才给本人在线设备发提示，另一设备断线时可用频道未读摘要恢复。
 
-## Store a reading position for each account and channel
+## 选一组能观察“部分已读”的数值
 
-AstroIM's markRead checks membership and channel read permission. It clamps the reported position to the available latest sequence and uses GREATEST to advance the stored read position. A delayed report cannot move an already confirmed position backwards. An empty request or a nonpositive reported sequence means mark through the current latest position, so use an explicit positive sequence to exercise a partial read.
+让频道甲最新序号为 12，最近一次提及在 11；频道乙保留未读。手机把甲标到 10，甲还有两个未读，提及标记仍在。再报告 7，服务端取已有进度与请求有效值的较大者，记录仍为 10。随后推进到 12，甲未读和提及才一起清零。上述操作都不能挪动乙的读位置。
 
-Consider a fixture with twelve messages in A and a mention at sequence 11. Leave another unread message in B. Mark A through 10 on the phone. A still has two unread messages and the mention remains outstanding. Replay a report of 7 and the stored position stays at 10. Advance to 12 and the covered mention and unread count can both clear. None of those steps touches B.
+![手机读了一个频道，电脑为何还亮红点？的机制示意](./assets/diagram-1.png)
 
-![Account-scoped channel read positions, live notification and summary recovery](./assets/diagram-1.png)
+## 检查设备收到的到底是哪类消息
 
-## Recover when the laptop misses the event
+电脑处理已读提示前先检验所指用户等于当前账号，随后只更新对应频道。将电脑断开，手机推进读位置，再让电脑重连调用社群频道未读汇总。即便在线提示未投递，汇总仍能读到已经持久化的进度。空请求或非正上报序号按当前频道最新位置处理，测试部分已读时要传具体的正序号。
 
-The service sends a channel read notification to the user's own online endpoints after persistence succeeds. Delivery failure leaves the stored progress intact. A receiving client verifies that the subject matches its signed-in account and updates only the specified channel. On reconnect it can read the community channel unread summary to recover progress even if no live notification arrived.
+兼容性检查可再加一组旧版数据。旧消息的新增字段读为零；旧客户端会忽略这两个字段。回归记录应注明双端 SDK 版本和汇总值。
 
-ChannelUnreadSummary and ChannelUnreadEvent carry latest_seq and read_seq, giving a device both the current channel position and the user's progress. Old clients ignore the additional fields. New clients decoding older messages see zero for both. Overwriting a confirmed position of 10 with that default would recreate the very backwards jump the database update prevents.
+**核对依据**　cmty-channel-unread-sync.md:31
 
-For an acceptance run, capture the summary and badges on both devices after the partial read and the delayed report. Disconnect the laptop before marking the remaining messages, reconnect it and fetch the summary. Include each SDK version alongside the final values for A and B. The protocol defines monotonic persistence and recovery. The visible results for a specific pair of client versions need that separate cross-device check.
+**适合接着讨论的问题**
+
+1. 已读事件到达乱序时，为什么不能直接覆盖本地字段？
+2. 旧客户端忽略新增序号，能保留哪些行为？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

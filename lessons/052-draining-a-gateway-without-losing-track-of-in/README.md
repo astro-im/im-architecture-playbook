@@ -1,27 +1,37 @@
-# Draining a gateway without losing track of in-flight messages
+# 节点缩容或切机房怎么让 10 万长连接无感迁移？IM 连接路由重定向协议实战
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Draining a gateway without losing track of in-flight messages](./assets/cover-16x9.jpg)
+![节点缩容或切机房怎么让 10 万长连接无感迁移？IM 连接路由重定向协议实战](./assets/cover-16x9.jpg)
 
-A client sends a chat message just as its gateway asks it to move. The new gateway accepts the connection. Should the client send the message again? An open socket at the destination says nothing about whether the old gateway already handled the original request. Counting a handshake as a successful migration hides the most interesting part of the change.
+**TL;DR** 重定向协议负责给认证连接一个新的接入目标。会话恢复、未决请求及历史补拉是迁移验收另外三项，不能用建立新连接的成功率代替。
 
-## Decide which connections should move
+![认证连接重定向、目标接入和会话恢复时间线](./assets/diagram-1.png)
 
-The redirect decision starts with an authenticated connection. Compare its current entry point with the expected route and use the public endpoint rules to select a valid target. An unauthenticated socket or a connection with no usable destination cannot follow the same decision. Giving every socket an immediate reconnect instruction would turn ambiguous cases into additional load at precisely the wrong time.
+## 关键路径与边界
 
-A redirect conveys a reason, a destination and a suggested delay. Keep records for each stage under an anonymous test-session identifier. The source can tell you it sent the instruction. The destination can tell you that a handshake completed and that authentication succeeded. The application must still establish that the original conversation can send and receive again.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 重定向条件 | 根据认证状态、当前入口与目标规则选路 | 不把所有建立连接的设备当作已认证 |
+| 目标可用 | 验证新入口握手、用户会话及首条业务 | 只测 TCP 端口连通会漏掉鉴权失败 |
+| 历史补齐 | 重连后核对原会话与同步游标 | 不把迁移通知当作历史同步结果 |
 
-![Redirect, target handshake and application recovery across a gateway move](./assets/diagram-1.png)
+回归时给每个用户打匿名观察标识，采样是否反复在两个落点之间跳转。迁移前发一条、切换中发一条、迁移后再发一条，按业务标识核对结果；旧请求失败或超时与自动恢复必须能区分。
 
-## Follow a message across the handoff
+## 可复查的验收用例
 
-Send one labeled test message before the move, one during the handoff and one after it. Compare the resulting messages by stable business identifier. If the middle request times out on the old path, resolve its outcome using that operation's retry and deduplication rules. Hold new business work until the session is ready. If the client spent time offline, compare its synchronization cursor with the recovered conversation history as well.
+1. **正常迁移**。在两个虚拟接入节点间调整一小批授权测试会话，观察连接事件、登录结果和消息。预期每位测试用户落到有效入口，能继续在同一会话收发。
+2. **目标联调失败**。在隔离环境停止一个目标入口并执行同一批流程。预期失败可见，后续行为符合客户端恢复策略，不会把未完成业务报成成功。
 
-Run the first batch between two test entry points. Count redirects, completed handshakes, authenticated sessions and sessions that resumed traffic. Track clients that returned to the old endpoint or repeatedly alternated between the two. Repeat with the destination unavailable. An unresolved request should remain visible as pending or failed under the client's recovery policy.
+源码与回归能证明重定向决策与目标描述。标题中的连接量级是容量问题示例，未以此宣称十万连接迁移实测或零中断。
 
-Moving 100,000 connections is a capacity planning scenario. The redirect decision and its regression cases establish how the server describes a target. Size the next batch using observed handshake capacity, failures and time to resume messaging. A working redirect on two gateways gives no measured interruption time or safe batch size at that larger scale.
+实现依据：RoutingRedirect.java、RoutingRedirectTest.java。
+
+## 可继续讨论的问题
+
+- 迁移失败的设备最终由哪一层决定重新选址？
+- 滚动迁移同时收到迟到回包时，怎样避免把旧操作再写一遍？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

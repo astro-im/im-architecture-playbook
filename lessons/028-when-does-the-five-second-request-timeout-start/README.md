@@ -1,29 +1,33 @@
-# When does the five-second request timeout start?
+# 从入队到写出，哪个时钟决定请求超时？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![When does the five-second request timeout start?](./assets/cover-16x9.jpg)
+![从入队到写出，哪个时钟决定请求超时？](./assets/cover-16x9.jpg)
 
-At time zero, a user taps Create and the app also queues a read-only query. The connection becomes writable three seconds later. Both operations have a configured five-second budget in this example. The creation can have two seconds left while the query still gets five seconds to await its response. To interpret a timeout in the JS SDK, you need the command's replay classification and the event that started its clock.
+**TL;DR**　SendCoordinator 给不可重复且等待回复的命令在创建时设截止时间，写出时只给剩余预算。允许重复的普通请求在写出路径启动响应计时。
 
-## Measure the wait before the first write
+## 以同一只可控时钟做两组对照
 
-For a non-repeatable operation that expects a response, the send coordinator records a hard deadline when the intent is created. A queued operation can expire before its first write. When the scheduler finally selects it, it computes the remaining budget against the same deadline. Starting a fresh five seconds at that point would allow a creation to execute after its caller had already stopped waiting.
+举例把预算设为五秒，先阻塞业务写出三秒。对于不可重复的创建操作，出队时只剩两秒；对于允许重复的查询，写出时才开始本轮回复等待。若创建操作在队内已到期，测试还应断言底层写入次数为零。
 
-Move the writable event from three seconds to six and inspect the transport. An expired creation should produce zero writes and exactly one caller result. That second assertion alone would miss a dangerous ambiguity. A client could report queue timeout and still execute the operation when the connection wakes up.
+writeIntent 在实际发送前先注册回调及超时处理，写出抛错时会清除。模拟一次在写出调用内立刻返回的成功回复，再模拟同步写出错误。断言两种结果各结算一次，并检查之后推进时钟没有残留回调。
 
-![Queue deadlines and response windows along the send path](./assets/diagram-1.png)
+![发送超时为什么有时包含排队，有时从写出才开始的原理图](./assets/diagram-1.png)
 
-## Start the response window at the documented boundary
+## 对照用例与期望结果
 
-For an ordinary repeatable query in this path, the write attempt begins its response window. The first three seconds remain visible as queue latency. They have a different meaning from the time spent waiting for a server reply. This behavior depends on the API's classification. Calling an operation repeatable changes what the coordinator may do after a connection loss as well as the clock it uses here.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 不可重复请求等待三秒 | 配置演示预算为五秒，写出时还剩两秒 | 入队开始计总期限 |
+| 可重复请求同样等待三秒 | 开启写出侧响应计时 | 分别观测排队耗时和回复等待 |
+| 写出过程失败 | 回调和计时器清理，记录所归属的发送意图 | 避免旧回调在后续请求中继续存在 |
 
-The write path registers the correlation callback and timer before calling the transport. A reply can arrive immediately in a deterministic test transport. A synchronous write failure can also end the operation before the call returns. In either case the winner must remove the callback and stop its timer.
+## 可承接的讨论
 
-## Check the race with one controllable clock
-
-Record enqueue, admission to the write path, the actual write and caller settlement. Hold the queue for three seconds, then deliver a reply near each request's own deadline. Repeat with an immediate reply, a synchronous write error and a connection close. Advance time again after each case. Compare completion counts and registry size as well as elapsed duration. That trace can distinguish “never sent” from “written and waiting” even when the UI shows identical timeout text.
+- 一次请求“排队超时”和“在途超时”该怎样记录？
+- 怎么用可控时钟覆盖快速回包与写出失败？
+- 哪些业务命令应拥有不可延长的总期限？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

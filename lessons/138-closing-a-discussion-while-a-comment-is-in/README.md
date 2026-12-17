@@ -1,27 +1,30 @@
-# Closing a discussion while a comment is in flight
+# 帖子关闭或用户退出频道，评论、通知和收藏该怎样收尾？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Closing a discussion while a comment is in flight](./assets/cover-16x9.jpg)
+![帖子关闭或用户退出频道，评论、通知和收藏该怎样收尾？](./assets/cover-16x9.jpg)
 
-A moderator closes a discussion just as a member taps Post on a slow connection. A different member leaves the channel, then tries to remove the same discussion from their bookmarks. These actions can all involve one post ID while changing three different things: the comments stored under the post, a pending notification and a relationship owned by a user.
+**TL;DR**　关帖和写评论在数据库内决定先后；事件投递可以晚于提交；清理本人收藏只修改该用户的关系记录。三者有不同的成功条件。
 
-## Let the database establish the order of writes
+## 让两个事务排出次序
 
-In AstroIM's P04 PostgreSQL acceptance case, the close operation gets the write position first and the comment waits. After closure commits, the waiting comment resumes and is rejected. Inspect both the comment rows and the counter. An unchanged count would be misleading if a stray comment row still existed. Checking whether the composer was open when the member pressed Post cannot establish the order in which the service committed the operations.
+先让关帖操作占住写入位置，再提交评论并等待。关帖成功后恢复评论，预期评论表没有新增行，计数保持原值。反过来，如果给别人的帖子写评论已成功，系统会留下不含正文的待投递事件。帖子随后被删除，迟到的通知丢弃，已提交过的评论不回滚；重复处理同一事件不应产生第二次副作用。
 
-Now consider a comment successfully committed on another person's post. The write leaves an event waiting for delivery. It omits the comment body. By the time delivery runs, the post may have been deleted. The notification can be discarded in that case while the earlier comment commit stands. Handling the same event again should avoid a second visible side effect. Clicking an older notification also needs a fresh availability check before the client displays the target.
+![帖子关了评论，晚到请求该怎么办？的机制示意](./assets/diagram-1.png)
 
-![Database ordering for close and comment, delayed notifications and bookmark cleanup](./assets/diagram-1.png)
+## 失去阅读资格后清理什么
 
-## Let the former member clean up their own bookmark
+准备一名收藏过帖子的用户，撤销其访问资格，再取消收藏。操作只把本人的收藏关系标成删除，不加载帖子、不返回正文。随后读取原帖依然应被拒绝。顺手检查旧通知的点击结果，但应将这一项记在客户端验收栏。
 
-A bookmark belongs to a user even when that user can no longer read its target. The cleanup operation covered by P13 marks the user's own bookmark relationship as deleted. It can do that without loading the post or returning any part of its body. Making successful cleanup depend on reading the target first would leave former members with an item they could never remove.
+P04、P12、P13 覆盖数据库并发、通知治理与收藏关系。当前写开关关闭，真实消息通道及终端页面没有在这些用例中得到验证。
 
-A test account can bookmark a post while authorized, lose channel access and then remove that bookmark. Inspect the relation, confirm that another member's bookmark survives and try reading the original post again. Cleanup should leave the original read denial intact. The same principle helps explain why opening an old notification is a different operation from dismissing a personal reference.
+**核对依据**　社群帖子产品功能与验收.md:9
 
-P04, P12 and P13 cover specific database concurrency, notification governance and bookmark cases. The content-write switch remained off in the documented state. The actual broker path, the text a client preserves after a rejected comment, and the page reached from a stale notification each require end-to-end evidence before describing the feature as available to users.
+**适合接着讨论的问题**
+
+1. 论坛关闭讨论以后，怎样处理已经发送但未到达的评论？
+2. 权限被撤销以后，能否允许清理本人的收藏和订阅？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

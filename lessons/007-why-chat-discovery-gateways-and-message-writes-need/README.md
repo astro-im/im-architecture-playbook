@@ -1,27 +1,49 @@
-# Why Chat Discovery, Gateways, and Message Writes Need Different Metrics
+# 为什么问入口、维持连接和处理消息要拆成三个职责？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why Chat Discovery, Gateways, and Message Writes Need Different Metrics](./assets/cover-16x9.jpg)
+![为什么问入口、维持连接和处理消息要拆成三个职责？](./assets/cover-16x9.jpg)
 
-At lunch, a wave of clients opens the chat app. Some wait at startup while colleagues who stayed online keep exchanging messages. Increasing write capacity sounds plausible if the only dashboard shows total requests per second. Before changing capacity, distinguish the three kinds of work those requests represent.
+**TL;DR**　导航维护候选入口的视图，网关维护当前连接，业务进程维护消息等领域状态，每段按自己的生命周期和压力排查。
 
-## Choosing an endpoint
+## 复现场景与观测记录
 
-Discovery maintains a view of the gateways a client can try. Its work for one client lasts from the lookup to the response. An updated view changes subsequent selections. Existing connections can keep carrying messages without consulting it again. During the lunchtime spike, compare the time spent waiting for lookup responses with the age of the endpoint view and the proportion of failed lookups. Stable heartbeats from established clients give you a useful comparison group.
+午休时，大量客户端恢复到前台。新连接请求一度增加，同时有用户在旧连接上照常发消息。即使两者都被叫作“IM 流量”，入口查询和聊天写入对延迟、状态和扩容的要求也很不一样。
 
-## Keeping a socket open
+下表使用演示数据，验收时可把“观测”替换成实际事件、日志字段或测试断言。
 
-A gateway owns resources that outlive any single request. It handles handshakes, tracks live sockets, monitors heartbeats, writes to connections, and cleans up sessions. If one gateway exits, the clients whose connections it owned may reconnect together. Capture the number of established connections alongside the rate of new handshakes. A flat total can hide a burst of replacements. Queue depth and time spent waiting to write show whether a connected client can actually receive work promptly.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 午休集中启动 | 入口查询等待变长，既有连接心跳稳定 | 先检查入口视图和新连接流量 |
+| 一个接入进程退出 | 它所持设备重连，其他进程仍接收请求 | 把进程生命周期与设备重连的关联单列 |
+| 写入队列变长 | 连接活跃，业务请求耗时增加 | 进一步核对写入队列和持久化结果 |
 
-![Discovery supplies candidate gateways, the gateway tracks connections, and the messaging service has a write queue.](./assets/diagram-1.png)
+![导航网关和消息为什么分开原理图。导航维护候选入口的视图，网关维护当前连接，业务进程维护消息等领域状态，每段按自己的生命周期和压力排查。](./assets/diagram-1.png)
 
-## Completing the chat operation
+## 问入口的工作很短
 
-Once a gateway hands off a send, the messaging service applies the conversation's rules and handles the body and its sequence. A healthy socket can spend most of a send waiting for a business response. Compare time in the message queue with time spent writing a batch, and record the persistence outcome. For a slow history read, time the query separately. Adding gateway instances to an already healthy connection tier would leave that query untouched.
+导航回答客户端该尝试哪些接入点。它需要维护入口视图以及变更后的可见性，单次活动从请求进入到返回结果。客户端握住现有连接的这段时间，导航的入口变更影响的是后续选择。遇到短时启动洪峰，先查入口快照更新和查询失败比例。
 
-A staging exercise makes these boundaries visible. Hold some clients online while another group starts up. During a controlled gateway rollout, follow the devices attached to the retiring process and measure their reconnections separately. Finally, trace a write from an established connection through to its result. Mark which downstream wait, if any, travels back to the caller. Discovery, gateway, and messaging are distinct responsibilities in this design. Whether each can scale on its own depends on how the deployment allocates resources. Separate processes also introduce remote calls and startup dependencies that the rollout needs to exercise.
+## 连接的寿命比一次请求长
+
+连接服务要跟踪在线 socket、握手结果、心跳和清理。进程退出会结束它持有的会话，客户端可能一起触发重连。这个阶段的压力要看已建立连接、建连速率、队列和写出延迟；一个总 QPS 无法表达连接数增长与收发变慢分别发生在哪儿。
+
+## 消息服务面对的是业务结果
+
+消息服务接收网关转交的发送或读取，按领域规则处理正文和序号。写入延迟上升时，可以沿消息排队、批写和查询分别找原因。做一次有控制的分段验证时，同时记录入口选择、连接、业务三个阶段，才能判断前两段健康时哪些业务仍然慢。
+
+## 验收口径
+
+服务分进程提高了单独观测和扩容的可行性，也引入了调用链与部署顺序。变更前要实测依赖异常对上游的影响。可并独立运行描述的是设计职责，是否在现有部署拆成单独资源池取决于部署配置。
+
+**实现依据。** 导航模块 README 的服务职责、《独立服务编写规范》的模块和进程分层。
+
+## 可承接的讨论
+
+- 你们最早发现接入压力的观测指标是什么？
+- 如何区分导航失败、握手失败和业务响应慢？
+- 连接进程滚动升级时应怎样观察重连尖峰？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

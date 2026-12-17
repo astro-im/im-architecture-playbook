@@ -1,27 +1,32 @@
-# How three minutes of conversation become one chat message
+# 挂断后，聊天里那条“通话 3 分钟”是怎么补出来的？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![How three minutes of conversation become one chat message](./assets/cover-16x9.jpg)
+![挂断后，聊天里那条“通话 3 分钟”是怎么补出来的？](./assets/cover-16x9.jpg)
 
-Dial at 10:00:00, answer at 10:00:20 and hang up at 10:03:20. The call history should say three minutes. If the caller cancels at 10:00:19 instead, the call ends without an acceptance timestamp, and history should show zero seconds. To reconstruct either result later, the server needs to know which state transition actually happened.
+**TL;DR**　服务端按接听到结束的区间计算时长。清理忙线、交接终态和持久化聊天记录分属不同阶段，每一步的成功都有各自含义。
 
-## Take the timestamps from the call record
+## 用同一个时间线算两种结果
 
-When an active call ends, the server computes the difference between its end time and acceptance time. The twenty seconds of ringing have their own place in the timeline. They never enter the duration calculation. Keeping both timestamps on the server also makes the result independent of how far apart the clocks on the two phones happen to be.
+示例中 10:00:00 呼叫、10:00:20 接听、10:03:20 挂断，正常结束写 180 秒。若 10:00:19 取消，则为未接通，时长为零。设备本地钟表快慢不应改变这个结果。历史表按应用与通话标识处理重复终态。
 
-Cancellation, rejection, timeout and normal completion have distinct terminal states. Store the outcome under the application and call ID so that repeated events refer to the same call. Clients can then render the appropriate outcome. A missed invitation with zero duration ought to read differently from an answered call whose media session lasted only a moment.
+![通话已经结束，聊天记录为什么还能晚到示意图](./assets/diagram-1.png)
 
-![From call termination to a durable conversation entry](./assets/diagram-1.png)
+## 为什么可以重投，又可能缺历史
 
-## Find the point where recovery stops
+单聊结束时，清理忙线及索引、登记待交接终态是同一原子操作。若节点在分发前退出，下一轮扫描可以重新交给历史处理器。重复处理同一场通话会复用 client_msg_id，由消息表去重。交接确认只到异步处理入口，外部路由或数据库在此后失败，目前还没有贯穿全程的重试。
 
-Ending the session clears busy state and call indexes. The service records a terminal event awaiting handoff in that same atomic operation. If the node stops before dispatch, a later scan can hand the event to the history processor. Reprocessing the call reuses the same `client_msg_id`, allowing the message store to suppress duplicate history entries.
+## 把正常挂断和无挂断分开测
 
-An acknowledged handoff establishes that the asynchronous processor accepted the work. A later failure in external routing or the database can still leave the conversation without its history message. The current path lacks an end-to-end retry for those later failures. During acceptance, inspect both the cleared busy reservation and the actual stored message. Checking only whether the user can dial again would miss lost history.
+重放一次已提交的终态，查参与者的忙线已清、聊天记录只有一条。另做双方都断线、未主动挂断的用例：当前 ACTIVE 四小时到期可释放忙线，但没有厂商离房确认时不会生成 ENDED。验收应分别记下能否再次拨号以及有没有历史气泡。
 
-Replay a terminal event for the three-minute call and count its entries in the conversation. Repeat with the cancellation at nineteen seconds. Finally disconnect both parties without a hangup or a provider confirmation that the room was left. In the current design the four-hour active-session expiry can free the busy reservation without producing an `ENDED` record. Observe when the accounts can dial again. Then look up the history entry and ask which state transition could have supplied its end time.
+**核对依据**　音视频通话会话技术方案.md:322
+
+**适合接着讨论的问题**
+
+1. 通话时长该由哪一端计算，为什么不能按铃响算？
+2. 通话已结束但历史写入失败，哪些环节应具备可重试性？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

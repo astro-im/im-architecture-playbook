@@ -1,27 +1,37 @@
-# What happens to the next task when a pooled actor fails?
+# 百万会话怎么分给有限个 Worker，一个任务抛错会怎样？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What happens to the next task when a pooled actor fails?](./assets/cover-16x9.jpg)
+![百万会话怎么分给有限个 Worker，一个任务抛错会怎样？](./assets/cover-16x9.jpg)
 
-Send requests tagged with a hundred different conversation keys into a service with a much smaller worker pool. If you plot the number of workers against the number of distinct keys, the two curves should diverge. A bound on workers makes resource consumption easier to reason about. It also creates a way for two unrelated conversations to slow each other down.
+**TL;DR** Worker 数量按池封顶。测试要分别证明高基数路由键不会无限创建 Worker、同槽拥塞可定位、任务失败时仍有明确的调用结果。
 
-## Two choices determine where a task runs
+![集群选实例、节点内有界 Worker 池与失败路径](./assets/diagram-1.png)
 
-The cluster first selects an instance registered for the requested business method. Within that instance, the service uses the business key to select a slot in a bounded worker pool. Several keys can share a worker. Knowing the conversation ID alone tells you little about its neighbors unless you also know which instance and slot handled the request.
+## 关键路径与边界
 
-![Service instance selection followed by a bounded local worker pool](./assets/diagram-1.png)
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| Worker 总量 | 使用有界分片池的实例计数 | 不能按会话数量推 Actor 数 |
+| 慢任务 | 记录同槽排队等待与处理时长 | 进程均值可以掩盖少数槽长尾 |
+| 失败后恢复 | 区分任务出错与 Worker 终止，等待方收到本次结果 | 新 Worker 能用不代表旧消息已成功 |
 
-To check the bound, submit many more distinct keys than there are slots and observe live workers throughout the run. A count taken only after the traffic finishes can miss transient excess. To check contention, give one slot a slow task and compare subsequent requests there with requests routed elsewhere. Record enqueue, start and finish times for each test operation. Long queue waits alongside normal processing times point toward a busy neighbor. A process-wide average can make this almost invisible.
+仓库的生命周期测试可作为最小验证点，再用测试失效注入补一张结果表。表中每行只记业务键、被选槽、排队时间、执行时间及结果，方便判断拥塞来自某一路业务还是整个节点。
 
-## Make one task fail, then end a worker
+## 可复查的验收用例
 
-Put two labeled tasks into the same slot. Make A throw a controlled application error and arrange for B to succeed. If the handler contains the error at the task boundary, A's caller should receive a failure and B should still run. Check the identity and count of both completions. A successful second call tells you nothing about whether the first caller ever received a result.
+1. **高基数输入**。向测试 Worker 池发送远多于池大小的不同业务键，并统计实例个数。预期在途和存活实例总量受池配置约束。
+2. **连续两项任务**。把明确抛错的 A 和可成功的 B 定向送到同一测试槽，再模拟一次 Worker 整体终止。预期A 得到失败，B 能继续完成；终止后的 Worker 可重建，旧 A 不冒为已完成。
 
-In a separate run, terminate the test worker itself. Observe that the lifecycle mechanism can create a replacement and that later work completes. The creation of the replacement supplies no outcome for the interrupted operation. Preserve an explicit failure or unknown result according to the caller's contract.
+现有测试支持有界生命周期结论。文章标题中的「百万」是设计问题，运行上限与稳定延迟需在目标部署压测。
 
-The lifecycle regression supports the worker-count bound under high key cardinality. “A million conversations” describes the design problem. A sustainable request rate or latency target for that population depends on the distribution of work across slots and on measurements in the intended deployment.
+实现依据：CachedWorkerLifecycleTest.java:101。
+
+## 可继续讨论的问题
+
+- 把 Worker 数增加一倍，怎么判断长尾是否变好？
+- 同一键需要顺序时，怎样在避免热点和保序之间取舍？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

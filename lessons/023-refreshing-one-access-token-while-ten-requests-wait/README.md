@@ -1,29 +1,33 @@
-# Refreshing one access token while ten requests wait
+# Token 过期瞬间并发发 10 条消息全失败？客户端无感刷新令牌与上下行调度
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Refreshing one access token while ten requests wait](./assets/cover-16x9.jpg)
+![Token 过期瞬间并发发 10 条消息全失败？客户端无感刷新令牌与上下行调度](./assets/cover-16x9.jpg)
 
-A chat tab wakes up and issues ten requests just as its access token expires. The server can renew the token successfully and the whole page can still hang. One way to reach that state is to put the refresh command behind ordinary requests that are themselves waiting for refresh. Another is to route the successful reply somewhere other than the waiting client call.
+**TL;DR**　JS UserService 复用进行中的刷新 Promise。服务端成功续期后走普通 RPC 回包，用 c_id 匹配请求，随后业务队列按自己的准入规则继续。
 
-## Identify the work that should join
+## 从请求数、服务端结果和回包归属三处计数
 
-Classify the original failure before asking for a refresh. An explicit expiry signal can justify renewal for this session. An ordinary permission rejection has a different outcome. The JS SDK's user service shares an in-flight refresh promise so concurrently affected callers can await a single operation. Once that operation ends, another genuine expiry can start new work. Tie ownership to the session generation so a reply arriving after an account switch stays with its original owner.
+先给一个测试会话同时发起多次刷新。检查 refreshAccessToken 内是否共用同一个执行中的 Promise，而后分别统计实际下行请求数和等待者完成数。共享仅限进行中的调用；一次刷新已经结束后再次进入会开启新工作。
 
-![A shared token refresh and the route back to waiting requests](./assets/diagram-1.png)
+后端排障文档记录过一个具体差异：按通道定位的首次认证回调，与使用用户上下文的刷新 RPC 回复需要不同路由。刷新成功后通过在线连接送回响应并匹配原 c_id。拿到新凭证、放行业务意图、收齐十条业务结果应分别计数，日志只记阶段和关联标记。
 
-## Give the control command a route in both directions
+![十次等待同时续期，怎样把单次刷新回包连到原调用的原理图](./assets/diagram-1.png)
 
-Queue ordinary operations that need a valid token and give the renewal command an independent chance to run. On the server, initial authentication may need a reply addressed to a connection that has yet to acquire user context. A refresh on an established session has that context already. The documented path returns its result over the user's online connection as an ordinary RPC response. The SDK matches the business correlation field `c_id` to its pending refresh call.
+## 对照用例与期望结果
 
-These are distinct milestones in a trace. First, a refresh leaves the client. Next, the server accepts it. Then the matching response settles the client promise. Only now can the scheduler consider admitting waiting operations. A success counter on the credential service cannot show that the response found the right connection.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 十个业务请求等待同次刷新 | 核查同一会话实际发出一次刷新及等待数量 | 确认共用恢复任务 |
+| 刷新成功返回 | 检查可恢复请求重新获调度、过期请求返回自己的结果 | 分开验证控制与业务队列 |
+| 期间退出再登录另一个演示账号 | 旧刷新结果到达时，新账号状态不被旧结果覆盖 | 验证会话代次隔离 |
 
-## Resume each request under its own rules
+## 可承接的讨论
 
-In a controlled run, give one of the ten requests a deadline that expires while the others wait. On successful renewal, release eligible work, settle the expired request and apply each method's replay policy before sending anything a second time. Count actual refreshes, waiting callers and actual business writes separately.
-
-For a second run, sign out while renewal is in progress and sign in with another test account. Deliver the old response late. Inspect both queues and session generations. Nothing about the original renewal should release work for the new account. Stage, elapsed time and opaque test correlation IDs are sufficient to diagnose the entire sequence.
+- 令牌续期失败时怎样清理普通请求的等待状态？
+- 如何验证刷新拥有独立的调度机会？
+- 不同会话的刷新结果怎样避免串到同一个队列？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

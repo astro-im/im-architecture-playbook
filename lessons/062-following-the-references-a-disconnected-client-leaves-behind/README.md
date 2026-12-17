@@ -1,31 +1,33 @@
-# Following the references a disconnected client leaves behind
+# 跑着跑着内存就爆了？IM 长连接泄漏排查与 Actor 生命周期治理实录
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Following the references a disconnected client leaves behind](./assets/cover-16x9.jpg)
+![跑着跑着内存就爆了？IM 长连接泄漏排查与 Actor 生命周期治理实录](./assets/cover-16x9.jpg)
 
-Resident memory can stay high after the last socket closes. An allocator may keep pages for reuse, and a warm worker pool has every reason to survive the quiet period. A better reason to investigate is a staircase. Run the same population of clients through connect, authenticate, exchange and disconnect. Give each round the same idle interval. Look for resources that accumulate from one quiet interval to the next.
+**TL;DR** 泄漏排查要固定负载反复测基线，再把长期存活对象和保留它的引用对应起来。连接登记、任务释放和 Actor 生命周期应由拥有资源的路径收口。
 
-![Comparing connection cycles, following live references and releasing resources by generation](./assets/diagram-1.png)
+![连接代次与回收路径：连接索引、Worker 和定时任务](./assets/diagram-1.png)
 
-## Find the owner of the growing resource
+## 三种资源各找一位持有者
 
-Plot active connections, live heap and process resident memory together. If the live heap grows at comparable points after collection, compare object counts and follow a retaining path to a GC root. A connection index, scheduled task or parent actor can explain why a disconnected channel still has an owner. A stable live heap alongside growing resident memory calls for a different inventory, including direct buffers, threads and open file descriptors.
+Channel 断开后检查连接索引和定时任务。JDBC 连接归还检查池内借出数。Actor 则看父 Actor、缓存引用以及异步完成信号。现行 ImClusterActor 可以把大量业务键映射到固定槽位，池内常驻实例在预热后保留是设计行为。
 
-Give each resource its own release condition. The channel leaves the index on close. A timer finishes or gets cancelled. A borrowed database connection returns to its pool. For each condition, ask which callback runs when a handshake fails halfway or an asynchronous operation ends in error.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 堆内活对象 | 比较同阶段内存快照和到达 GC Root 的引用链 | 已分配堆容量不是存活对象 |
+| 直接资源 | 独立观测 ByteBuf、线程及 FD | 堆稳定不能排除堆外增长 |
+| 重连竞态 | 索引按连接身份或代次清理 | 同一用户晚到的关闭回调不能伤及新连接 |
 
-## Count the two kinds of worker separately
+## 如何在测试环境复核
 
-An earlier actor lifecycle investigation identified temporary workers that lived beyond their job. The cluster actor can also map many business keys onto a fixed number of slots and reuse the resident worker in each slot. Changing business keys at constant concurrency should eventually warm those slots. Counting every resident as a leaked temporary worker would point the investigation at healthy objects.
+1. 给旧连接安排一次延迟关闭，在新连接绑定后才触发。记录注销前后的连接身份，并从新连接发一条测试消息。
+2. 区分池内常驻和按次创建的 Worker。用固定数量的并发请求反复更换业务键，比较两组存活实例随轮次的变化；异步失败回调也须覆盖。
 
-Repeat the workload with both populations visible. Look for a stable resident population and temporary workers that complete on success and failure. Record the owner of any temporary instance that survives successive idle windows.
+## 可继续讨论的问题
 
-## Reconnect while the old close is pending
-
-Bind a second connection for the same user before releasing the first connection's delayed close callback. Cleanup needs the old connection's identity or generation. If it unconditionally removes the user's current entry, it can evict a perfectly good replacement.
-
-Send a message over the new channel after the delayed close. Verify delivery and then check that the old index entry, timers and temporary work have drained. This gives the investigation two observable outcomes, safe replacement and eventual release, without guessing how far resident memory ought to fall.
+- 堆上降了，进程 RSS 为什么仍没降？
+- 如何为临时 Actor 确定合适的回收边界？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

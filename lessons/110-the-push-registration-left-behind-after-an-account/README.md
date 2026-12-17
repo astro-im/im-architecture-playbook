@@ -1,25 +1,28 @@
-# The push registration left behind after an account switch
+# 手机换了登录账号，推送服务怎样把设备绑给正确的人？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The push registration left behind after an account switch](./assets/cover-16x9.jpg)
+![手机换了登录账号，推送服务怎样把设备绑给正确的人？](./assets/cover-16x9.jpg)
 
-A work phone switches from account A to account B. A message for A arrives on the lock screen. There are two plausible explanations before anyone opens a log. The notification may have been in the tray since before sign-out, or the push service may still consider this phone eligible for new messages addressed to A. The second problem can survive a perfectly successful registration for B.
+**TL;DR**　设备登记表的冲突键包含用户。新账号的注册可以成功，同时旧账号的绑定仍有效。回归测试要分别查询两个账号能选中哪些设备，再单独检查厂商投递。
 
-## Put both accounts on paper
+## 对着行键看一次换号
 
-The push registration table uses the application, user and device as its unique key. Token, platform and enabled state belong to that row. Assume that a handset called Birch and a spare phone called Pine both start under A. Registering Birch under B writes the key for B and Birch. It cannot conflict with the key for A and Birch, even when the provider token is identical. That token addresses an installation and may change after a reinstall. The current authenticated account supplies the user identity for the binding.
+设测试手机为甲，备用手机为乙。二者最初都登录 A，测试手机后来改登 B。登记键由应用、用户、设备组成。注册时发生冲突只会更新同一组键的令牌、平台及启用状态。写入“应用、B、甲”时，“应用、A、甲”是另一行。删除旧号要精确到甲，按账号清空会误伤乙。
 
-![Account switch on one test phone, with a second phone retaining its original registration](./assets/diagram-1.png)
+![换号本机解除旧绑定，另设备保留旧号资格的验收](./assets/diagram-1.png)
 
-Registration and update share a write operation. The corresponding removal targets one application, one user and one device. On sign-out, remove or disable A's association with Birch. Keep Pine eligible for A. After B signs in, register Birch under B. If a timeout prompts a retry, associate it with the sign-in session that originated the work. Consider a rapid A-to-B-to-A switch. A delayed sign-out from the first A session could arrive after the second A session legitimately registered Birch again. A database conflict key alone cannot tell those sessions apart.
+## 三个集合元素足够验收
 
-## Trace a switch on an unreliable connection
+暂缓甲的退出请求，完成新号登录，再让旧请求返回。分别调用两账号的有效设备查询：A 应包含乙且不包含甲，B 应包含甲。再复测重试延迟和重新登录旧号；若旧请求能改写后一轮归属，需把请求与会话代次关联。上述次序是客户端及服务端联调验收场景，单独的数据库冲突处理并未提供这种保证。
 
-Delay Birch's sign-out request and complete B's login before allowing the old response through. Once the network recovers, query eligible devices for both users. With only these two phones in the fixture, the expected sets are A with Pine and B with Birch. Follow up by signing back into A and replaying a delayed request from its first session. This exercises whether requests can change ownership after their original session has ended.
+把旧通知先保留在系统栏，换号后再点它。检查是否重新验证账号与会话权限，同时区分这条旧通知和换号后新增的投递。登记查询能解释设备选择，厂商真机展示仍要单测，记录时仅使用脱敏设备别名。
 
-Leave one harmless old notification in the tray during the switch. Give each subsequent test message a distinct ID and record when it was sent. Tap the old notification while B is active and check authorization for the destination conversation. The registration code establishes how the server selects a device. Client ordering, a provider accepting a new send and the phone actually showing that send each need their own evidence.
+**适合接着讨论的问题**
+
+1. 如何确认令牌没有残留旧归属？
+2. 换号验收为什么要留下第二台控制设备？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

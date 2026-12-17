@@ -1,27 +1,37 @@
-# Which clock should a chat bubble trust?
+# 客户端时间不准怎么办？IM 服务器时间校准、本机缓存管理与历史漫游范围控制
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Which clock should a chat bubble trust?](./assets/cover-16x9.jpg)
+![客户端时间不准怎么办？IM 服务器时间校准、本机缓存管理与历史漫游范围控制](./assets/cover-16x9.jpg)
 
-Set a phone five minutes fast and send two messages. While the phone waits for an acknowledgment, a local timestamp gives each bubble a perfectly serviceable label. Now watch what happens when the server accepts the sends. The labels should change. If that correction also moves the boundary of the history page, the app has given one field two incompatible jobs.
+**TL;DR** 已确认消息优先展示服务端接收时刻，待发项保留本地暂定时间；会话顺序与分页由有界序号决定。旧历史缺时间时保留已知值。
 
-![How a pending send acquires server time and a conversation sequence](./assets/diagram-1.png)
+![待发时间、服务端接收时间与历史游标分工](./assets/diagram-1.png)
 
-## Choosing a time to display
+## 关键路径与边界
 
-AstroIM's common write path records the time the message entered the server as `receive_time`. The send acknowledgment exposes that instant as `ingressTime`. The client can correlate the acknowledgment with the outgoing bubble and replace its provisional time. History and push delivery use the same meaning for the confirmed timestamp. Using the time a database write finished would mix storage delays into the time people see in their chat.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 待发显示 | 本地创建时间仅用于未确认状态 | 发送端时钟不能成为历史真源 |
+| 确认校准 | 使用服务端入口接收时间覆盖暂定值 | 不拿落库完成时间替换发送显示 |
+| 顺序和补拉 | 分别使用业务序号和相应游标 | 不能用界面时钟计算分页边界 |
 
-Keep the source of a value in mind when merging records. Suppose a fresh acknowledgment supplies a server time, then an older history record arrives without that field. Assigning the current device time as a default would undo the correction. Retain the confirmed value. An older message that has never acquired a server timestamp may still display a provisional one. Format the millisecond timestamp once in the viewer's time zone.
+把本机时间拨快五分钟，记下会话中两条已确认消息的序号 71、72。旧回执少了时间字段时，两条消息的展示时间可以原样保留；向前翻页的边界仍然是 71。再把 Web 的范围切到「仅本机」，重新打开或翻页时预期没有历史补拉请求，新消息订阅仍然工作。切回「全部设备」，下次打开再检查补拉。本机范围和发送时间是两组独立用例。
 
-## Paging through the same two messages
+## 可复查的验收用例
 
-Suppose the server assigns conversation sequences 71 and 72. Even if both messages reached it in the same millisecond, their positions are distinct. An earlier-history query can use 71 as its exclusive upper bound. Correcting a label on either bubble leaves that query unchanged.
+1. **客户端时钟偏移**。在隔离测试端调整系统时间后发送两条合成消息。预期已确认消息显示回到权威时间，顺序按会话序号稳定。
+2. **旧缓存回放**。先入库一条有 receive_time 的消息，再用缺时间旧历史回放。预期原来的已确认值不被本机接收时间覆盖。
 
-On the web client, history scope determines whether opening a chat or paging back may fetch records. With local-only history selected, inspect the requests as you reopen the conversation. The browser should use what it already stores and continue receiving new messages. With all-device history enabled, it can show the local page first and fetch missing records. Switching scope should preserve the records already on disk.
+JS 与 Native 的时间优先级已有定向回归。公开 DTO 尚无时间来源标记，Native 频道发送和历史仍缺公开入口；Web 两种历史范围的真实登录走查也待完成。
 
-Targeted JavaScript and Native regression tests cover timestamp precedence. A useful follow-up is to replay a cached record missing its timestamp after the clock-skew test and compare both the labels and the next history request. The public DTO still lacks a timestamp-source field, Native channel send and history lack public entry points, and the web scope switch still needs a signed-in walkthrough.
+实现依据：消息服务器时间.md、REQ-0029-Web历史同步范围生效.md、REQ-0055-应用缓存与本机消息.md。
+
+## 可继续讨论的问题
+
+- 如何在 debug 界面展示这条消息的时间来源？
+- 同毫秒消息的稳定排序如何跨端验收？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

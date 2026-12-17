@@ -1,27 +1,37 @@
-# Finding the missing conversation in a 500-member group
+# 拉一个 500 人大群怎么不卡死？群聊会话关系批量建立与会话增量同步实战
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Finding the missing conversation in a 500-member group](./assets/cover-16x9.jpg)
+![拉一个 500 人大群怎么不卡死？群聊会话关系批量建立与会话增量同步实战](./assets/cover-16x9.jpg)
 
-A new member can open a group by following a link, yet see no entry for it in the chat list. Before tracing push delivery, check which record is missing. The group membership establishes that the person belongs there. A separate per-user conversation row gives the group a place in that person's list. Group creation can finish while some of those rows still await a write.
+**TL;DR** 群成员关系与用户会话行解耦。按节点批量建立关系可减少跨进程请求，幂等和按需补偿负责收敛，客户端用各自的 sync_seq 拉取本人的列表变化。
 
-![Batching group conversation rows and delivering per-user list changes](./assets/diagram-1.png)
+![群成员变动、分组写用户会话、用户级增量同步](./assets/diagram-1.png)
 
-## Give retries a small, well-defined job
+## 关键路径与边界
 
-Take a group with 500 eligible members as a worked example. Deduplicate the target members, resolve their routes and group the work by destination service instance. Each instance can then persist a batch of user-to-group conversation relationships in one operation. The benefit over issuing one remote call per member comes from grouping work that already has the same destination.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 批处理 | 按目标路由聚合成员后批量持久 | 群建好并不等于所有用户的会话已出现 |
+| 失败补偿 | 查缺失时校验有效成员后补建 | 不能因旧请求把无权用户加回 |
+| 增量 | 按用户推进会话同步水位 | 不能拿消息正文序号当会话更新序号 |
 
-Suppose one batch finishes late and its caller retries. The group identity and intended members tell the retry exactly which relationships to create. A database conflict on an existing relationship should leave the original row intact, including that user's preferences. There is also an opportunity to repair a missing row on an eligible read. Check current membership before doing so. A person who has since left the group should stay out even if an earlier request named them.
+在 500 名测试成员中，让一批会话写入晚于另外几批。对照三项计数：去重后的有效成员、持久层已有的成员会话行、客户端已看到入口的成员。前两项差一行，应查批写或补建；后两项差一行，应跟踪该成员的列表增量。这样能区分持久化缺失与客户端尚未追平。
 
-## Trace one member through to the sidebar
+## 可复查的验收用例
 
-Count three things separately in a test fixture of 500 members. How many distinct members qualify? How many already have a stored conversation row? How many clients show the entry? If the first two counts differ by one, inspect the batch or repair for that user. If all rows exist and one client still lacks the entry, follow its list sync.
+1. **半批失败**。隔离环境让一个批次暂时失败，复用同一批成员进行恢复。预期已建关系不重复，缺失的一组补齐。
+2. **按权补偿**。以测试授权的在群成员核对缺失会话，再对已离群用户测试。预期合法缺项能补，不应复活失效关系。
 
-Each user has a `sync_seq` for changes to their conversation list. A client saves its new position after applying the changes durably. Review empty batches, removals and retries against that same rule. A message sequence belongs to the history of a particular conversation and cannot tell you whether a sidebar change reached one member.
+批量建立文档与会话增量契约给出设计依据。「500 人」为示例，本文未验证该量级的部署延迟。
 
-To exercise both recovery paths, delay one batch, rerun it and count the rows again. Then compare a current member missing a row with someone who has left. These are checks derived from the batch design and list-sync contract. The 500-member example supplies a reproducible workload for those checks. Its size says nothing about creation latency on a particular deployment.
+实现依据：群聊用户会话关系批量建立方案.md、会话增量同步服务端接入文档.md。
+
+## 可继续讨论的问题
+
+- 重放批量操作怎样避免覆盖已有会话偏好？
+- 大群成员快速变动时，补偿可否只看成员快照？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

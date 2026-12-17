@@ -1,27 +1,30 @@
-# One group for two taps on Create
+# 别让弱网点出 3 个一样的群！建群超时幂等、@我未读筛选与全文检索实现
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![One group for two taps on Create](./assets/cover-16x9.jpg)
+![别让弱网点出 3 个一样的群！建群超时幂等、@我未读筛选与全文检索实现](./assets/cover-16x9.jpg)
 
-Three colleagues select each other, name their group and tap Create. Ten seconds later the spinner gives way to a timeout. A second tap might be the first request to reach the service, or it might follow a successful write whose response disappeared. The group name cannot tell the client which happened. Two legitimate groups can share a name.
+**TL;DR**　幂等键对应一轮创建意图。老客户端不带键仍沿旧行为；同键、不同成员或群名的请求应报参数错误。
 
-## Keep an identifier for the user's attempt
+## 给不确定的写入留一个能核对的结果
 
-AstroIM's CreateGroup operation accepts a client_nonce. Generate it for the current creation attempt and keep it while the outcome of that attempt is uncertain. If the original selections are still on screen and the user retries, send the same value. The service can look up the first success using the tenant, acting user, create operation and attempt identifier, and return the original group ID.
+用三个虚构成员创建群，已提交却没收到响应时，服务端可能已完成写入。原页面保留人员选择，用户再按创建，客户端复用首次的 client_nonce。服务端按租户、操作者、创建动作和尝试标识查到首次成功体，返回同一群 ID。一次新的选人或改名会开启新的尝试。
 
-Changing the name, changing the participants or leaving the selection flow and starting again opens a new attempt. Reusing a previous key with different inputs yields a parameter error. This protects the person who edits the group before confirming it from receiving the result of an earlier, different choice. Older callers that omit the nonce keep their existing behavior and lack this replay guarantee.
+![弱网建群点了两次，为什么出现同名群？的机制示意](./assets/diagram-1.png)
 
-![Group creation replay, scoped message search and unread mentions](./assets/diagram-1.png)
+## 如何区分写入重复与检索重复
 
-## Test the response you cannot see
+在两个不同群各发一条“周报”，只在其中一群提及测试账号。全文搜“周报”应命中两处，限制到一段会话后只留下该群内容。在“提及我”的未读筛选下另查提醒，随后标记已读，普通全文搜索仍可找到那条消息。这样既能查建群回放是否共用同一 ID，也能分开验证消息归属与个人阅读状态。
 
-In a controlled fixture, allow the initial write to complete and withhold its response from the client. Tap Create again from the same selection screen. Compare the group IDs from the first server result and the replay, then change one participant and begin a fresh attempt. Checking only how many identically named rows appear in a sidebar would conflate the two experiments.
+建群分支与搜索随包接口已核对；建群超时的真机重试、搜索与提及的真实端侧走查仍需按各自记录验收。
 
-The same group makes a good fixture for two related read paths. Put the phrase “weekly report” in this group and a second group, and mention the test user only in the first. Full-text search should find both matching messages. Restrict it to one conversation and only that conversation's hit should remain. Open the user's unread mentions, read the mention and repeat both searches. The unread mention should clear while the words remain searchable in message history.
+**核对依据**　REQ-0008-消息全文及会话限定搜索.md / REQ-0009-提及我筛选与未读.md / REQ-0014-APP输入中、草稿与风险提示.md / REQ-0015-APP建群超时幂等.md
 
-Each observation has a different unit of identity: the create result has a group ID, a search hit belongs to a conversation and a mention belongs to its recipient. Development evidence covers the create changes and the search and mention interfaces. A real-device timeout replay and end-to-end checks of both read paths still need their own observations.
+**适合接着讨论的问题**
+
+1. 建群的幂等键应该跨哪几次用户操作复用？
+2. 什么时候应按全局全文、当前会话或提及列表查找？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,35 +1,32 @@
-# The same native SDK works on a phone and fails in an emulator
+# 一份 C++ 内核怎么同时编出 iOS / Android / macOS 产物？跨端构建与符号导出裁剪
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The same native SDK works on a phone and fails in an emulator](./assets/cover-16x9.jpg)
+![一份 C++ 内核怎么同时编出 iOS / Android / macOS 产物？跨端构建与符号导出裁剪](./assets/cover-16x9.jpg)
 
-A Flutter app loads its chat SDK on an Android phone. The same Dart binding opens on an emulator and reports a missing library. In a different build the library loads, then symbol lookup fails for a newly added function. Both failures can appear at startup. One question concerns which binary the loader can open. The other concerns what that binary actually exports.
+**TL;DR**　将交付拆成头文件、目标架构、导出符号和运行依赖四项。CMake 构建成功描述的是构建机状态，宿主最终加载了什么，要检查打进应用的那一份。
 
-**TL;DR** Start from the failing app package. Identify its platform slice, runtime dependencies and public exports before changing the binding.
+## 先做平台与架构矩阵
 
-## Inspect the delivery unit for each target
+给 iOS 分列真机和模拟器切片；Android 分列 arm64-v8a、x86_64 并核对各 ABI 目录里的依赖；macOS 查动态库对外部库的链接。模拟器与手机同样显示“缺库”时先检查该架构是否真的被打包，再追加载器的依赖错误。
 
-| Target | Artifact to examine | Detail that affects loading |
-| --- | --- | --- |
-| Android | Native libraries in each ABI directory | Ship the matching SDK and its required C++ runtime for each supported ABI. |
-| iOS | XCFramework | Check the target platform for each slice, including device and simulator. |
-| macOS | Dynamic library | Inspect its linked dependencies on a machine without the build toolchain. |
+![原生 SDK 的交付分工](./assets/diagram-1.png)
 
-An arm64 phone build tells you little about an x86_64 emulator package. On Apple platforms two slices can both contain arm64 instructions while targeting different platform environments. Open the app package for the failing target and inspect its selected library and dependencies before editing a language binding.
+接入端使用与平台和架构匹配的库，稳定接口以公开 C 头和实际导出为准。
 
-![Native delivery packages and their host bindings](./assets/diagram-1.png)
+## 再做调用面核对
 
-## Treat the public C header as a contract
+挑绑定启动时一定使用的公开入口，例如设置存储目录。对照头文件声明、语言绑定和实际导出，确认三处同名且签名一致。按模块裁剪的产物还要单独确认目标模块及接口可用。仅凭在源码里搜到函数实现，无法证明链接后的库导出它。
 
-Pick one operation the binding calls early, such as setting the storage directory. Check the declaration in the public header, the name and parameter types expected by the binding, and the definition actually exported from the linked library. A header from a newer package can compile while the loader resolves symbols against an older binary.
+## 从干净宿主加载
 
-The build design keeps third-party implementation details private and selects domain modules as build targets. This limits accidental exposure of dependency symbols. It also makes the module list part of the delivery agreement. For a reduced build, check that the selected feature and its required entry points survived linking.
+给最小宿主接入同一份交付包，在目标平台加载并调用版本入口，然后执行选定的新增或变更能力。保存构建清单中的源提交、目标 ABI、运行时返回和装包结果。换了库仍读到旧行为，先查应用包与安装版本，再动上层绑定。
 
-## Install what you inspected
+## 可以继续讨论的问题
 
-Build the host again, install the package and use a minimal caller to read the runtime version and invoke the changed operation. On macOS, repeat the load in a clean environment to catch dependencies resolved from a developer's local toolchain. Save the source revision, target ABI, selected library and observed call result with the report. A hot reload is useful for Dart UI changes. Replacing the native library requires following it through packaging and loading on the target where it failed.
+- 同为 arm64 的 iOS 真机和模拟器为什么要分切片？
+- 公开头文件出现了函数，为什么绑定仍可能加载失败？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

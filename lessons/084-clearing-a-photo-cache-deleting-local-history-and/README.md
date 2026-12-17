@@ -1,25 +1,37 @@
-# Clearing a photo cache, deleting local history and recalling a message
+# 清缓存、删本机消息和撤回，各会改变哪些设备？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Clearing a photo cache, deleting local history and recalling a message](./assets/cover-16x9.jpg)
+![清缓存、删本机消息和撤回，各会改变哪些设备？](./assets/cover-16x9.jpg)
 
-A photo arrives on both a phone and a tablet signed into the same account. The phone is running low on space. If the user clears its media cache, the photo bubble should still be there tomorrow. If they explicitly delete the phone's message history, reopening the chat should honor that decision. Recall has consequences for the other participants. Using the same confirmation text for all three actions leaves users guessing how far their choice will travel.
+**TL;DR** 三个按钮分别作用于当前设备的媒体副本、本机消息记录和服务端消息可见性。测试需分别看本机、另一设备及再次补拉。
 
-![The device media cache, the local history snapshot and server-side visibility](./assets/diagram-1.png)
+![媒体副本、本机消息快照与服务端可见性的三层范围](./assets/diagram-1.png)
 
-## Follow one photo across two devices
+## 关键路径与边界
 
-Have a second test account send the photo and download it on both devices. Clear the phone's cache first. The files targeted by this operation are local copies of images, audio and attachments. Both devices should retain the message row. If the account still has permission to fetch the photo, opening the bubble again can download it to the phone. Check the unread count, pin and mute setting as well as the conversation entry.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 清缓存 | 再次按权限下载媒体，历史行保留 | 不能清未读与登录态 |
+| 本机删除 | 清本机的历史、摘要和未读，保留会话偏好 | 不影响同账号另一设备的云端历史 |
+| 撤回 | 服务端消息变更经同步传播 | 不是本地释放磁盘空间 |
 
-Now delete message records on the phone. The confirmation needs to mention pending sends because removing unsent work can cost someone text they have no other way to retrieve. The local operation clears history, its related preview and unread state, while retaining the conversation, login, pin and mute settings. Ordinary synchronization should respect the local clearing boundary so the old photo row stays gone after refresh. The tablet should continue to see the history available to the account on the server.
+准备同账号的手机和平板，再让另一测试账号给这段单聊发一张图。先让两台设备都下载图片，在手机清缓存，核对平板副本、两端消息行及手机的重新下载。随后只删手机的本机记录，普通同步不应补回旧图行。最后由有权的发送者另外发一条并撤回，观察两端如何呈现新消息的占位。
 
-## Give recall a fresh message
+## 可复查的验收用例
 
-For the final step, let the authorized sender send a new message and recall it. Restart a receiving device. It should render the original message position as recalled and hide the body when it reads the updated state. This check concerns the visibility that the service can change across clients. A placeholder provides no evidence that every stored media copy has been physically destroyed.
+1. **缓存与本机对照**。先清媒体缓存确认气泡还在，再删除本机消息并刷新。预期图片可按需重下；本机历史清理后不自动复活，另一设备不受影响。
+2. **撤回传播**。从有权限的测试设备撤回新发消息，再重启另一设备。预期重新读取为撤回状态，不呈现原文。
 
-Treat this sequence as a device acceptance test. Capture the message row, file availability, conversation preferences and preview at each step. A missing thumbnail alone is ambiguous until you know whether its underlying message survived. Include an account switch when checking local cleanup so you can tell whether deletion stayed within the selected account. The local-cleanup requirement still calls for physical-device verification of scope and account isolation.
+本机清理需求当前待真机核对清理范围与账号隔离，本篇不把方案验法当作已完成验收。
+
+实现依据：REQ-0055-应用缓存与本机消息.md:11。
+
+## 可继续讨论的问题
+
+- 要为本机删除保存什么样的同步边界？
+- 清掉缓存后，下载失败应该怎么让用户理解？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

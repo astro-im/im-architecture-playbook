@@ -1,27 +1,33 @@
-# What should “clear my memory” remove from a shared lunch plan?
+# 用户要求清空记忆，个人印象与群摘要里的痕迹怎样清理？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What should “clear my memory” remove from a shared lunch plan?](./assets/cover-16x9.jpg)
+![用户要求清空记忆，个人印象与群摘要里的痕迹怎样清理？](./assets/cover-16x9.jpg)
 
-Lin tells an assistant that he avoids spicy food. Zheng suggests booking lunch for Friday. The assistant stores a personal note about Lin and includes both contributions in a shared summary. Later, Lin asks it to clear his memory. Deleting only his personal note leaves another route for the preference to surface. Removing the entire shared summary also erases Zheng's plan.
+**TL;DR**　个人卡按用户处理，共享卡按发言归属更新，完成条件覆盖两条异步路径。
 
-## A shared card has one scope and several speakers
+## 给每个共享记忆条目保留可删除的归属
 
-AstroIM's rolling memory manager distinguishes the owner of a card from the author of a line. A personal card can be selected by application and user. A group or channel owns its shared summary, so a user ID on the card as a whole would be the wrong unit for a selective removal. When the author of a contribution is known, the summary can retain a speaker marker with the line.
+以应用、人格与作用域标识定位记忆卡，以发言者归属定位卡内的行。clearByUser 同时发起个人卡软删除与共享卡清理。共享卡删行后为空走软删除，部分保留则用原作用域写回，不涉及当事人的行无需重写。
 
-The implementation of `clearByUser` starts two asynchronous operations. One soft-deletes the user's personal cards in the current application. The other examines active shared cards in the relevant group and channel scopes and removes lines attributed to that user. If a card changed and text remains, the manager saves the remainder under its existing scope. If nothing remains, it soft-deletes the card. Completion waits for both operations.
+![清理个人与共享记忆](./assets/diagram-1.png)
 
-![Personal cards and speaker-attributed lines in shared memory](./assets/diagram-1.png)
+## 共享卡里还剩谁的发言
 
-## Read the surviving cards through recall
+把测试的观察点放在召回入口：只检查个人卡的软删除标志会漏掉共享摘要。候选卡限定当前应用中未删除的群与频道卡，删行依赖可匹配的发言归属标记。无归属的历史行和别人转述同一事实的行仍可能存在。删除操作成功后，还要检查另一个用户的召回与不相关频道。若服务存在并发写入，可额外构造写入读到旧摘要后与清理交错的情况，单次顺序测试不足以证明并发安全。
 
-Build three cards for the lunch example. The first belongs to Lin. The second has one attributed line from each speaker and an older line without a speaker marker. The third is shared but contains only Lin's attributed text. After cleanup, inspect what the assistant can recall. The personal and third cards should drop out. Zheng's line and the unattributed line should survive on the mixed card. Repeat the request and check that those survivors stay intact.
+| 验证动作 | 观察结果或验收条件 |
+|---|---|
+| 混合卡写入甲、乙带归属的两行，另留一行未标记的旧内容 | 清理甲后，乙的行和无标记旧行仍在。 |
+| 另建只含甲标记的群卡，然后清理甲两次 | 整张卡被软删除；重复请求后混合卡剩余内容稳定。 |
 
-This behavior sets a precise limit on the promise made by the button. It can remove attributed contributions while preserving another person's words. If Zheng later paraphrases Lin's preference, that paraphrase belongs to Zheng's line. A legacy entry without attribution also remains. Looking for the display name in the text would both miss renamed users and endanger unrelated people with the same name.
+依据《RollingAiMemoryManager》。
 
-Original messages, exports and backups have separate lifecycles. A further test for the memory store itself would interleave a cleanup with a writer holding an older copy of the shared summary. A successful sequential recall check leaves that concurrent update case open.
+## 可继续讨论的问题
+
+- 为什么删除个人卡之后还要扫描共享摘要？
+- 并发写入与清理同时发生时，应怎样验证删除语义？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

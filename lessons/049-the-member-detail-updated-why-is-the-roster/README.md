@@ -1,29 +1,30 @@
-# The Member Detail Updated. Why Is the Roster Still Stale?
+# 数据库已经改了，哪些缓存和索引还要跟着更新？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The Member Detail Updated. Why Is the Roster Still Stale?](./assets/cover-16x9.jpg)
+![数据库已经改了，哪些缓存和索引还要跟着更新？](./assets/cover-16x9.jpg)
 
-Change member U's role in community S from member to administrator. Read the details page and the new role appears. Open the roster on another node and U is still listed as a member. Before inspecting a time-to-live setting, write down which queries could return that role and which objects those queries read.
+**TL;DR**　一次数据库更新可以影响多个读取对象。缓存规范要求数据库操作成功后，再按影响范围处理单条记录和相关集合。用两个进程及两个读取入口，可以看清到底漏了哪个副本。
 
-## Start with the operation that committed
+## 按读接口追查旧值
 
-AstroIM's cache guidance places invalidation after a successful database change. For a role update, the examples cover the individual member entry and the community's member collection. Use the tenant, community, member identity and changed version to trace that specific operation. U can belong to multiple communities. A role update in S should affect the objects that include U's role in S.
+准备社群 S 的成员 U，先从进程甲读取 U 的详情，再从进程乙读取 S 的成员列表，把两个缓存都预热。把 U 从普通成员改为管理员，记录数据库成功返回的时间。随后重复原来两条读请求，各自保存命中层与角色值。若详情已是管理员、列表仍为普通成员，检查列表键和乙的本地缓存；同一 U 出现在另一社群时，还要避免失效范围过宽。
 
-Adding U to a community has a different dependency. A query listing the communities U belongs to can now return another item. An ordinary role edit only affects that list if the list stores the role or uses it to compute membership in the result. To find the relevant keys, inspect what each reader returns and how it produces the result.
+![一次角色写入影响两条读路径](./assets/diagram-1.png)
 
-![Read dependencies, post-commit invalidation and downstream index work](./assets/diagram-1.png)
+## 对照规范中的两个不同操作
 
-## Give both readers something stale to serve
+规范示例中的 updateMemberRoles 在仓库返回成功后处理成员详情与成员集合。新增成员的 addMember 除了写入成员对象、失效社群内集合，还涉及该用户所属社群列表。角色字段变化是否影响某个列表，决定因素是列表有没有存储或计算这个字段，不能照抄另一个操作的键集合。验收时让更新返回失败，观察有没有把仍有效的数据误报为新版本。
 
-Warm U's details on process A and the community roster on process B. Commit the role change, record the commit time, then repeat exactly those two reads. For each response record the hit layer, tenant, object and role value. A correct read from A alongside an old result from B narrows the investigation. Check whether the shared roster entry was invalidated and whether B retained a process-local copy. Waiting for expiry before the first observation would hide that interval.
+## 派生索引需要另一个终点
 
-Also arrange a repository update that fails in an isolated test. Inspect subsequent notifications for a version that the database never committed. The expected role remains the previous one, so an event claiming the new role describes a write that never took effect.
+假设读页面还展示一个单独构建的角色筛选索引。删除缓存键只会改变后续是否触发加载，不能证明生成索引的工作已完成。沿索引构建入口记录它消费到的变更和最后一次可查询结果，再与权威记录比对。如果当前业务没有这样的索引，就不把它写入该功能的实现清单。TTL 到期后的正确结果，也要和提交后立刻读取的结果分别记录。
 
-## Check the index at its own endpoint
+## 讨论
 
-A module might maintain a separate index for role-filtered searches. Evicting the roster cache can make the next roster read reload from the database. It tells you nothing about which change the index builder has consumed. If such an index is present, trace its input position and query its result for U. Record the first correct detail, roster and indexed search separately. Those three times show where a stale view survived and which component finally replaced it.
+- 成员新增和角色更新应分别覆盖哪些列表？
+- 怎么将进程乙的本机旧值与共享缓存未失效区分开？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

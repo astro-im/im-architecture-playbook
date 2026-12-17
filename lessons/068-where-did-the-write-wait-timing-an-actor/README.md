@@ -1,31 +1,33 @@
-# Where did the write wait? Timing an actor mailbox and a database pool
+# 写入变慢时，先查连接、Actor 队列，还是数据库连接池？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Where did the write wait? Timing an actor mailbox and a database pool](./assets/cover-16x9.jpg)
+![写入变慢时，先查连接、Actor 队列，还是数据库连接池？](./assets/cover-16x9.jpg)
 
-A write endpoint's P99 jumps while database CPU barely moves. The handler spent longer serving someone, but a database CPU chart cannot say how long that request waited to begin. Pick one anonymized request from the slow tail and a normal request to the same method in the same window. Follow both through the points where ownership of the work changes.
+**TL;DR** 把写入延迟拆成进入业务、Actor 等待、借池、执行和回包。先定位首个变慢的阶段，再评估它如何向其他队列传导。
 
-![Timing the actor mailbox, pool checkout and start of SQL](./assets/diagram-1.png)
+![接入到业务入队、借库以及实际执行时间分段](./assets/diagram-1.png)
 
-## Put six marks on a single request
+## 把写入延迟还原成一条时间线
 
-Record actor enqueue, handler start, pool checkout requested, connection acquired, SQL start and SQL finish. The intervals between these six marks tell you how long the message waited in the mailbox, how long the handler prepared to borrow, how long it waited for the pool, how much work it did with the connection before sending SQL and how long the statement ran. Add gateway arrival and reply to see the surrounding route and response intervals.
+把入队、开工、开始借池、借到连接、开始 SQL、执行结束记成六个时间点。相邻差值得到邮箱等待、业务准备、借池等待、持有连接后的准备和 SQL 执行。各阶段 P99 通常对应不同请求，不能相加还原端到端 P99。
 
-Use elapsed times measured on a common clock within each stage. Find the first segment that expands for the slow sample. Adding independently computed stage P99s cannot reconstruct end-to-end P99. The request at the tail of the mailbox distribution may be ordinary by the time it reaches SQL.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| Actor 排队 | 入队到开始执行的耗时 | 不要与执行时长合并 |
+| 借连接 | 借用到拿到连接的等待 | SQL 平均用时好看时池仍可能不足 |
+| SQL 执行 | 拿到连接后到实际执行结束 | 超时的样本须保留为失败结果 |
 
-## Follow the delay as it spreads
+## 如何在测试环境复核
 
-When arrivals stay level and checkout wait rises first, inspect borrowed connections, waiting threads and checkout timeouts. A worker waiting for a connection may still occupy execution capacity. Requests behind it start spending longer in the mailbox, so both charts can eventually look bad. If statement execution stretches first, inspect slow queries, locks and storage pressure. If handshakes and ingress errors rose before either queue changed, investigate the entry node.
+1. 从写入长尾里挑一条已脱敏的样本，与同一方法普通样本对齐。检查是开工前的间隔先扩大，还是开工后一直没借到库连接。
+2. 在测试替身中延后连接归还，观察等待借池的时间和占用数；恢复基线后，只延后 Actor 内部处理。按先变长的时间段辨认两种症状。
 
-Keep incomplete attempts on the timeline. A checkout that expired provides a measured wait and a failure, even though there is no statement duration to plot for it.
+## 可继续讨论的问题
 
-## Produce two recognizable traces
-
-In an isolated run, reduce test pool capacity or delay a borrowed connection's return. Keep the SQL workload steady. The expected signature is a longer checkout interval with potentially unchanged statement duration. Restore the baseline and extend one test actor's work while leaving the pool configuration alone. Look for later requests waiting between enqueue and handler start.
-
-Save one ordinary and one slow trace for each case. Those comparisons let an operator explain which queue first delayed the sample and which queue grew afterward.
+- 怎么识别队列变长是突发流入还是执行下降？
+- 当连接池等待和 SQL 时间同涨时，应该从哪批样本切入？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

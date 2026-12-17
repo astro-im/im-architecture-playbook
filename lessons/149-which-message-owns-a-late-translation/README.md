@@ -1,29 +1,33 @@
-# Which message owns a late translation?
+# 跨境聊天怎么做到“边聊边译”？IM 实时消息翻译模块架构设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Which message owns a late translation?](./assets/cover-16x9.jpg)
+![跨境聊天怎么做到“边聊边译”？IM 实时消息翻译模块架构设计](./assets/cover-16x9.jpg)
 
-A colleague writes “周五冻结版本” in the release channel. I want to read “Freeze the release on Friday.” The teammate beside me wants the original Chinese. We can both be looking at the same message while asking the client to display different text. A translation toggle on the sender's device cannot express those two preferences.
+**TL;DR**　将发送成功、译文返回、译文展示分开记时。
 
-## Decide whose words enter history
+## 把翻译结果关联到消息而不是列表行
 
-AstroIM's translation design distinguishes translation before sending from translation while reading. Before sending, the author needs to see the wording they are about to submit. The product also needs an explicit choice about what enters history. A reader switching their display language later should never appear to have edited the author's message.
+一份读时翻译的结果至少涉及原消息、目标语言与请求所属的会话。列表中的第几行会随新消息插入而变化，语言也可能在设置页中途切换。接收结果时可检查消息标识和请求创建时的目标语言是否仍匹配当前展示条件。原文发生编辑时，还要能识别晚到的旧译文。
 
-On the receiving side, use the applicable global or conversation preference and check permission before selecting a provider. Message delivery can finish while translation is still pending. The reader can see the Chinese announcement immediately, then an English rendition beneath it. If the request times out, leave the announcement visible and let the reader retry its translation.
+![读时翻译的结果关联](./assets/diagram-1.png)
 
-![Associating a translation with its source message](./assets/diagram-1.png)
+## 翻译超时后切换会话
 
-## The third row can change underneath a request
+把故障注入翻译依赖，不动消息服务。记录消息到达时刻和译文到达时刻，在中间切到其他会话。译文只应更新目标消息；翻译超时也应保留已经收到的原文。若发送前翻译由用户确认，可另查失败时是否仍给用户选择原文的机会。
 
-Suppose I request the English rendition and leave the release channel. A new message arrives, pushing the announcement down the list. When the reply from the provider arrives, the third row on my screen might now belong to a different conversation. Associate the response with the conversation and the stable message identifier captured when the request began. Check the requested language and source revision before presenting it. If someone has since edited “Friday” to “Thursday,” an otherwise excellent English translation is out of date.
+| 验证动作 | 观察结果或验收条件 |
+|---|---|
+| 同一原文分别请求英语和日语 | 两份结果分别使用请求时的目标语言。 |
+| 译文到达前切换会话并返回 | 回包更新原消息，原文仍在；另一会话没有新增译文。 |
 
-Those same distinctions matter when reusing work. Caching by message ID alone lets the first English translation satisfy a subsequent request for Japanese. Including the language still leaves the edited-date case. A cache hit also needs to respect the reader's current access to the original.
+依据《翻译模块设计文档》。
 
-## Rehearse the race with two readers
+## 可继续讨论的问题
 
-Give two readers different language preferences and the same fictional announcement. Delay translation, change conversations, then return. Check the source text, the target language and the bubble receiving each result. Repeat with an edit during the delay, then with a provider timeout. Record delivery, translation completion and visible update separately. These are acceptance checks for the design. They tell an engineer which event went wrong without mistaking the provider's response time for message delivery latency.
+- 原文被编辑后，旧版本的翻译结果应怎样处理？
+- 手动翻译历史消息为什么不该增加未读数？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

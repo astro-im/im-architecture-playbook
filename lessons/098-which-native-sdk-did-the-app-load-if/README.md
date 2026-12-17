@@ -1,31 +1,32 @@
-# Which native SDK did the app load if both builds have the same version?
+# 版本号完全相同，怎样证明 App 里装的是这次构建的 SDK？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Which native SDK did the app load if both builds have the same version?](./assets/cover-16x9.jpg)
+![版本号完全相同，怎样证明 App 里装的是这次构建的 SDK？](./assets/cover-16x9.jpg)
 
-A maintainer rebuilds a native chat SDK. The app team reinstalls its client and reads the expected version string. Yesterday's build returned that very same string. If the two builds share a version, an old binary can pass this check just as easily as the new one. To answer which bytes reached the phone, follow the library through dependency resolution, packaging and loading.
+**TL;DR**　对“这次构建”建立来源链，并在同一处理阶段比较二进制。版本、哈希与导出符号回答不同的问题，最后用绑定执行一项受变更影响的行为。
 
-**TL;DR** Match the ABI and stripping stage before comparing bytes. Then exercise the changed entry point using the package you actually installed.
+## 从源提交追到被解析的依赖
 
-## Establish the identity of the input
+在交付记录中关联源码提交、版本、目标 ABI、构建清单和内容摘要。相同版本被重新出包时，用干净缓存获取依赖，并验证本轮新增类型或入口确实存在。一次跨架构比对只能说明列入清单的那几份产物，不能顺带证明手机实际装了它们。
 
-Keep the source revision, build manifest, platform, ABI and content digest together for each delivered artifact. In one same-version protocol artifact check, the team fetched the dependency into an empty cache, inspected the newly added types and compared five C++ architecture artifacts byte for byte. The manifest identified the source revision. This established which files the clean dependency fetch had supplied. The application packager could still select another copy later.
+![同号制品从源码追到包内](./assets/diagram-1.png)
 
-## Compare like with like inside the package
+保留每次构建与对应架构的身份，发生 strip 时比较相同处理阶段，再核对实际调用。
 
-Android packaging may strip debug symbols. The distributed unstripped library and a correctly packaged copy can therefore have different digests. Extract the target library from its ABI directory in the final application package. Compare it to the output from the same architecture at the same stripping stage. The snapshot delivery record included this comparison for two Android architectures.
+## 从依赖追到安装包
 
-![Tracing a same-version rebuild into the application package](./assets/diagram-1.png)
+按包内 ABI 路径取出目标库，将它与同架构、同 strip 阶段的产物比较。若不一致，先分辨是处理流程导致的差异还是打包任务选错输入。以快照能力为例，再对包内目标库核对新增查询及对应释放入口，避免绑定只拿到一半接口。
 
-If the comparison fails, trace the selected input and processing stage before blaming the cache. Also inspect the export table for the feature the app needs. For a native conversation snapshot, that means finding both the query and its companion page-release entry point. A binding that resolves the query but cannot release its result has only half of the required interface.
+## 从安装包追到运行环境
 
-## Let the installed host exercise the change
+重装刚核对的包，读运行时版本，再调选定的查询并验证结果。验收记录中分开勾选“包内已比对”“在目标设备已加载”“业务场景已验证”。若只能做到前两步，留下设备、构建与待验项，下一位接入者才知道要从哪里继续。
 
-Install the exact package that was inspected. Read the runtime version as a sanity check and call the changed operation through the host binding. For the snapshot feature, use a known local conversation, check its returned name and release the page. Record the device and observed result.
+## 可以继续讨论的问题
 
-In the handoff, record whether the package contains the expected library, whether the target device loaded it and whether the changed scenario behaved as intended. Byte equality can establish the first claim without a phone. Export inspection can locate an entry point without ever calling it. The remaining evidence comes from the installed host.
+- 为什么同架构库打包前后的哈希可能不同？
+- 已经找到新增符号，还需要什么证据证明它真正可用？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

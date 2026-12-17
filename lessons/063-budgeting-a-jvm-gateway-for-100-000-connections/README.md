@@ -1,29 +1,33 @@
-# Budgeting a JVM gateway for 100,000 connections
+# 单机十万长连接怎么调 JVM？堆内外内存配比、Worker 缓存与 ScyllaDB 选型
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Budgeting a JVM gateway for 100,000 connections](./assets/cover-16x9.jpg)
+![单机十万长连接怎么调 JVM？堆内外内存配比、Worker 缓存与 ScyllaDB 选型](./assets/cover-16x9.jpg)
 
-Suppose a gateway needs to carry 100,000 long-lived clients. Assigning most of the container's memory to the Java heap answers only one part of that capacity question. Netty needs direct buffers. Threads need stacks. The JVM uses metaspace, and the process has a file descriptor limit that heap tuning cannot move. Start by recording the limits the running process actually sees.
+**TL;DR** 长连接容量由作用中的最紧约束决定。用同一环境的常驻内存、直接缓冲、线程与 FD 数据做预算，存储配置必须和部署实物一一对应。
 
-![Memory beyond the heap, staged load and workload-specific storage sizing](./assets/diagram-1.png)
+![进程内存预算与接入节点的资源瓶颈](./assets/diagram-1.png)
 
-## Price an additional connection
+## 把内存曲线折算为新增连接成本
 
-Measure an idle gateway, then increase the online population in steps while holding message size and send frequency constant. At two neighboring steady states, subtract the lower resident set size from the higher one. Divide by the difference in online connections. That is a local estimate of incremental memory per connection for this workload. A different payload or allocator state can move the estimate.
+选两个相邻的稳态档，分别记在线连接数和进程 RSS。以两档 RSS 差除以在线数差，得到当前消息大小、收发频率下的增量估算。页缓存、共享页和分配器预留会改变数值；不要把不同资源仪表盘简单相加当作 RSS。
 
-Record live heap after collection, direct buffer usage, thread count and open descriptors at the same points. These readings explain changes in resident memory. Adding dashboard totals can double-count shared or reserved memory. Keep the observed resident set alongside the individual measurements and identify the resource closest to its limit.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| JVM 堆 | 看 GC 后活对象及缓存持有规模 | 堆上限并非 RSS 上限 |
+| 堆外与线程 | 采样直接缓冲、线程数、FD 及容器限制 | 不要在 OOM 后仅补更大的堆 |
+| 节点分工 | 分别记录接入、消息及存储的压测  | 某类节点的容量不代表整集群吞吐 |
 
-## Account for workers that stay warm
+## 如何在测试环境复核
 
-A gateway connection and a business worker have different lifetimes. An actor cache can map many business keys to fixed shard slots, where each slot reuses a resident worker. Increasing the slot count can shorten mailbox waits and also increase the number of workers the process keeps alive. Sample active slots, mailbox waiting time and temporary workers to see what the change bought.
+1. 保持在线数不变，切换空闲心跳和固定大小消息收发两种负载，记录直接缓冲峰值、堆存活量和线程数。
+2. 另起一轮集中重连，把峰值与稳态增量比较。写入结果按该环境实际启用的存储记录，独立读回测试消息。
 
-Split capacity results by role. The connection tier carries open sockets and buffers. A message-processing node also carries work queues and persistence traffic. Record the backend actually enabled during the run, its topology and the backup arrangement. ScyllaDB is an available storage option in the design. Its presence in the configuration documentation does not establish which database served a particular test.
+## 可继续讨论的问题
 
-## Measure the peak on the way back
-
-At a fixed online population, compare idle heartbeats with a steady stream of fixed-size messages. Next, have a controlled subset reconnect. Record the allocation peak and the post-recovery baseline alongside failures. Independently read back the test messages through the configured store. The resulting report can explain which limit approached first and under what traffic. The 100,000 figure remains the planning target until a run actually reaches and verifies it.
+- 怎样估算一条连接的稳定开销与瞬态开销？
+- 同一个压测档位重复运行，为什么结果还会变化？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

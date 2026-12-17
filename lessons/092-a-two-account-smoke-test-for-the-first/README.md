@@ -1,36 +1,32 @@
-# A two-account smoke test for the first real chat message
+# 接入方拿到 SDK 后，怎样验通第一条真实消息？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A two-account smoke test for the first real chat message](./assets/cover-16x9.jpg)
+![接入方拿到 SDK 后，怎样验通第一条真实消息？](./assets/cover-16x9.jpg)
 
-A message bubble appears on the sender's phone. The recipient has an empty chat. Both observations can be accurate. The sender may have rendered a local row before any peer received the message. The first integration test should tell the next engineer exactly how far that particular message travelled.
+**TL;DR**　检查发送端业务在线、接收端下行、重新打开会话后的持久化投影、对端已读四个观察点。接口示例取自 JS，原生和 Flutter 应使用各自的绑定。
 
-**TL;DR** Use one test message to connect four observations across two clients, from the sender's submission through the recipient's read receipt.
+## 把接收与发送的参数固定下来
 
-## Put the receiver in position first
+A、B 使用不同账号，B 先注册 MESSAGE/receive，A 注册 MESSAGE/read.ack。两端连接、登录成功后，A 调 sendTextMessage，to 填 B 的 userId。用一次性测试标记匹配输入输出，保留返回的消息标识；真实用户正文没有必要进入验收日志。
 
-Use two separate test accounts, Alice and Bob, that are already contacts. That keeps message requests and inbox filtering out of this particular test. With the AstroIM JavaScript SDK, subscribe Bob to `MESSAGE/receive` and Alice to `MESSAGE/read.ack` before connecting. Register connection and error observers as well. Log in and wait until both clients are online at the application level.
+![单聊首条消息的验收](./assets/diagram-1.png)
 
-Send a plain text message with a unique marker for this run. In `sendTextMessage`, `to` takes Bob's user ID. Keep the conversation ID available for operations scoped to the conversation. Both identifiers can look like arbitrary strings. Substituting one for the other changes which entity the SDK is addressing.
+两名测试用户核对同一条消息，从收到正文追到发送端可观察的已读。
 
-![The first direct message from send to read receipt](./assets/diagram-1.png)
+## 查证据时逐层停下来
 
-## Follow the same record across four observations
+A 有本地气泡、B 无下行，先核对订阅时机、身份、收件用户以及连接状态。B 有下行但重开后没有同一行，查本地提交及 openConversation 的会话范围。另测历史翻页时须构造首屏装不下的记录，再用 loadOlder，已有一屏不能证明分页工作正常。
 
-| Observation | Evidence to retain |
-| --- | --- |
-| Alice sends | The run marker, the returned message identifier and Alice's connection state |
-| Bob receives | A matching message in Bob's receive event |
-| Bob reopens the chat | The same record in the SDK's conversation query |
-| Alice observes a read | A receipt for this conversation covering the visible sequence |
+## 最后校验方向和游标
 
-On Bob's side, close the conversation and reopen it with `openConversation`. This exercises local rereading after the event has passed. Mark the largest visible sequence as read using the conversation ID. Alice's receipt completes the round trip. If Bob receives the event but cannot reread the row, check the local commit and the scope of the query. Reopening a page should also leave just one active subscription.
+B 的 markRead 参数是会话 ID 与已显示序号。A 收到的 read.ack 应对应这条消息所在会话，重复打开 B 的页面不应重复绑定回调。退出时保存并调用订阅取消函数，销毁本轮客户端。一次测通只覆盖这对账号、这个平台和这条单聊路径。
 
-## Extend the test one claim at a time
+## 可以继续讨论的问题
 
-A cached reread says little about history roaming. To test that path, start a clean instance that lacks the row and wait for synchronization. To exercise pagination, seed more history than fits on the initial page and call `loadOlder`. At teardown, unsubscribe and dispose of the test clients. Retain redacted identifiers and stage results. A passing run establishes this account pair, platform and direct-message path. Other bindings can reuse the observations with their own API names.
+- 怎样区别本地气泡、对端入库和对端已读？
+- 验证历史漫游时，为什么需要一份没有该消息的缓存？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

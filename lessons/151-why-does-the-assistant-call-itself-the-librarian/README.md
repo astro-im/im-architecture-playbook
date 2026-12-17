@@ -1,27 +1,33 @@
-# Why does the assistant call itself the librarian in only one channel?
+# 同一个助手进入不同频道，最终采用哪一套人设？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why does the assistant call itself the librarian in only one channel?](./assets/cover-16x9.jpg)
+![同一个助手进入不同频道，最终采用哪一套人设？](./assets/cover-16x9.jpg)
 
-The book club wants its assistant to introduce itself as the librarian. The events channel wants the same assistant to keep its usual introduction. Someone updates one example dialogue. When the next generated response sounds odd, calling the model ten more times is an expensive way to discover which configuration actually reached it.
+**TL;DR**　先比对解析完成的人格，再对比生成内容。
 
-## Resolve one request on paper
+## 用配置快照测试人设继承
 
-AstroIM assembles the persona starting with built-in defaults, then applies the application, community and channel layers in that order. The scope comes from the request as resolved by the server. A field supplied by a client should never give it authority to select another channel's persona. Two channels can share a community glossary while supplying quite different examples of how to greet a newcomer.
+准备一个应用、一个社群、两个频道。用不同字符串标记父层词条、禁用表达、示例对话，仅在一个频道设置非空示例。对解析器输出做字段断言：示例取自该频道，禁用表达合并并去重，词条仍可追溯到上层。另一个频道是天然的对照组。
 
-Give each layer something recognizable. Put the general form of address in the application settings. Add “reading circle” to the community glossary, alongside a prohibited expression. At the book-channel level, provide a sample exchange that uses “librarian” and repeat the prohibited expression. Leave the events channel's examples empty. Now a snapshot of the resolved configuration can answer where each piece of the prompt came from.
+![助手人设的四层继承](./assets/diagram-1.png)
 
-![How four configuration layers contribute to a channel persona](./assets/diagram-1.png)
+## 另一个频道是对照组
 
-## Each field has its own inheritance rule
+人设漂移的排查顺序可以从范围标识、配置内容和合并结果开始，最后才请求模型。若两次解析结果已不同，就先修配置；如果结果一致，再检查实际注入请求的内容。模型是否完全遵从风格指令则需单独评估。
 
-Prohibited expressions accumulate with duplicates removed. Glossary entries from a parent layer can carry into a child. A nonempty dialogue example set at a more specific layer replaces the earlier examples. This last rule lets the book club teach its introduction without also feeding the model an older, conflicting exchange. Replacing the entire persona would lose the glossary. Appending every list would keep both introductions.
+| 验证动作 | 观察结果或验收条件 |
+|---|---|
+| 频道定义新示例，上层已有词条和禁语 | 新示例取代旧示例；继承词条和去重后禁语均在。 |
+| 清空该频道的示例配置 | 该频道重新沿用上层示例；隔壁频道的配置不变。 |
 
-Inspect the resolved book-channel configuration. It should contain the community term, one copy of the repeated prohibition and the book club's example. Compare the events channel to its earlier snapshot. Next, clear the book club's example set. The inherited dialogue should become visible there again.
+依据《AI模块完整文档》。
 
-This gives you a diagnostic sequence that works even when the model varies its wording. Check the request's scope, compare the stored settings, inspect the resolved fields, then look at what went into the model request. If the assembled prompts agree on the expected form of address, evaluate style adherence using actual responses. A passing merge test establishes field inheritance. Whether a reader recognizes the librarian's voice is a separate question.
+## 可继续讨论的问题
+
+- 禁用表达为什么适合叠加，示例对话却允许覆盖？
+- 怎样写一个不受模型随机性影响的人设回归测试？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,25 +1,30 @@
-# Three IDs behind a friend request
+# 好友申请和通知中心老是不同步？联系人“双通道通知”与跨服务错误关联设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Three IDs behind a friend request](./assets/cover-16x9.jpg)
+![好友申请和通知中心老是不同步？联系人“双通道通知”与跨服务错误关联设计](./assets/cover-16x9.jpg)
 
-A friend request comes in on a phone and a laptop. The recipient opens the notification on the phone, accepts the request on the laptop, then taps the original notification again. Which button should the phone show? Reading the notification changed a bell entry. Accepting the request changed a contact relationship. The old alert can link those events without owning either decision.
+**TL;DR**　申请 ID 用于查业务，通知事件 ID 用于合并通知，客户端 RPC 关联号用于把响应交回发起它的那次调用。把链路追踪号当作第三种标识，可能让页面在服务端已经返回错误后继续等待。
 
-## Recover the current action
+## 从过期提醒回查申请
 
-In the current AstroIM downlink specification, the APP service stores the system notification and supplies it through the L1 notification channel. The CONTACT service can send the request object to an online contacts screen through `CONTACT/s_friendRequest` on L2. Earlier design notes discussed a CHAT notification topic. Clients following the current specification use APP's common envelope for the notification center.
+联系人服务先有申请事实。现行下行规范中，APP 提供通知中心的持久记录与补拉，CONTACT/s_friendRequest 把申请对象发给在线申请页。点提醒时用业务标识回查。若另一端早已接受，对话框应显示当前结果，历史提醒的未读状态仍按通知中心定义处理。早期方案中的 CHAT 通知主题已由 APP 统一信封替代。
 
-The notification event ID lets the inbox merge a live alert with the same stored alert fetched later. The request ID carried by that alert lets the client ask CONTACT what actions remain available. After the laptop accepts, opening the phone's old notification should show that result. A user can also delete the notification while the request remains pending. Preserve business identifiers as strings across the SDK and UI. A fictional identifier just above JavaScript's safe integer range is a useful test case. Compare the lookup argument with the original string digit for digit.
+![联系人服务双路下发与申请详情回查](./assets/diagram-1.png)
 
-![Joining the notification and contacts views through the friend request ID](./assets/diagram-1.png)
+## 为什么创建失败时可能还没有申请 ID
 
-## When the request doesn't exist yet
+解析目标用户的 RPC 发生在创建申请之前。相关修复计划指出，路由失败若回传服务端新生成的追踪号，SDK 的待响应表匹配不到原调用，会等到超时。验收时用测试替身返回路由不可用，检查错误响应携带原请求的客户端关联号，页面应收到该次调用的错误。这里是计划中的错误关联验法，不能据此判断所有服务已按同一规则上线。
 
-Before creating a friend request, the service has to resolve the target user. Suppose that lookup fails because its destination is unavailable. At this point there is no request ID to look up. The SDK has a pending call indexed by a third identifier, the client correlation ID from the original RPC. The error response needs to carry that value so the SDK can settle the waiting call. A newly generated server trace ID might locate the failure in logs while the user's submit button keeps spinning until timeout.
+## 两端都打开时怎么验
 
-Two tests exercise different boundaries. In the first, open a request notification without accepting, confirm it is still pending, then accept on the other device and reopen the same alert. In the second, stub the lookup to return a routing error before creation. Check the error's correlation ID and whether the original caller receives it promptly. The latter test follows a proposed cross-service fix. Its expected result describes what to verify in each integration where the request can fail.
+收到申请的人先点通知，但保留待处理申请；再换另一端处理，返回旧提醒后确认读取的是同一申请的最新状态。使用超过 JavaScript 安全整数范围的虚构申请 ID 时，SDK 到 UI 保留字符串，然后核对回查参数和原值逐位一致。
+
+**适合接着讨论的问题**
+
+1. 好友申请为什么需要独立于通知中心的状态机？
+2. 怎样用脱敏日志追查申请和通知投递？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

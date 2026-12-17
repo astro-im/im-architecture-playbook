@@ -1,29 +1,33 @@
-# One MQTT fixture across Java, JavaScript and C++
+# 一份报文样本，如何交给 Java、JS、C++ 共同验收？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![One MQTT fixture across Java, JavaScript and C++](./assets/cover-16x9.jpg)
+![一份报文样本，如何交给 Java、JS、C++ 共同验收？](./assets/cover-16x9.jpg)
 
-Two legal MQTT DISCONNECT samples can carry the same reason code, 0x8E, while calling for different application messages. In the JavaScript test cases here, one sample also carries a device-limit property. The other has text describing session takeover. A client that converts the reason code alone into “too many devices” will mislabel the second case even though it decoded the packet correctly.
+**TL;DR**　现有 JS 用例给出关闭原因码与业务属性的预期解释。将同样字节交给 Java 和 C++ 是后续验收项，各生产者与消费者组合要在执行后独立填结果。
 
-## Freeze the inputs and the expected interpretation
+## 从两个语义接近的合法样本开始
 
-Start with these two synthetic samples and record the protocol version, transport wrapper, exact bytes and application expectations. Keep distinct assertions for the raw reason code, whether the optional property was present and the event exposed to the application. This preserves enough information to tell an MQTT parsing issue from a difference in how the SDK maps the result.
+JS 解码用例里，原因码 0x8E 可以伴随设备数量限制的业务属性，也可以只有会话接管的文本。只按数值推断“设备太多”，第二例就会误报。将这对脱敏样本与两组语义期望锁定版本，更容易发现端间差异。
 
-The existing JavaScript decoder tests give a baseline for that language. The Java gateway and C++ client have decode paths to exercise, but their existence supplies no compatibility result for these samples. Track unexecuted combinations explicitly when preparing a release report.
+先只读同一份字节，对各端逐一记录消费长度、原始原因码、可选属性是否存在及最终应用事件。随后让三端轮换担任编码方，表格另记协议和 SDK 版本。没跑过的组合保留待执行；即使字节不同，也要先按契约判断哪些字段允许不同。
 
-![Cross-language checks for packet boundaries, decoded fields and application outcomes](./assets/diagram-1.png)
+![怎样用同一份 DISCONNECT 样本验 Java、JS 与 C++的原理图](./assets/diagram-1.png)
 
-## Read the same bytes before rotating writers
+## 对照用例与期望结果
 
-In the first pass, feed each fixed sample to all three readers. Record the decoder version, number of bytes consumed, any trailing bytes and the normalized fields. Follow the decoded packet through the local adapter to the application event. A client might preserve the property in the decoded object yet discard it while deciding what to show. Capturing both observations locates the disagreement.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| JS 消费现成的关闭样本 | 核对测试用例断言的原因码与字段 | 有仓库内单测可作单语言基线 |
+| Java 与 C++ 消费相同合成样本 | 记录各自消费字节数与规范化字段 | 结果等待实际运行后填入 |
+| 生产者与消费者互换 | 每格记录协议版本、传输封装和成功或失败字段 | 用于发现组合级兼容差异 |
 
-In a second pass, rotate the producer as well. A Java producer read by C++ and a C++ producer read by Java occupy different cells in the matrix. Keep the carrier configuration fixed or record it as a separate dimension. Normalize only differences the contract permits, such as a generated correlation value in a separate PUBLISH fixture. For such a value, still require consistency wherever the same exchange references it.
+## 可承接的讨论
 
-## Report the first disagreement
-
-If one reader consumes fewer bytes than expected, investigate framing first. If the length and reason code match but the application event differs, compare optional property decoding and the mapping rule. Report the failing field, the input and the exact producer-reader pair. A passing baseline in one SDK and a matrix of pending cells give a more accurate release decision than an undifferentiated “protocol compatible” label. The full three-language matrix remains an acceptance plan until those cells have run.
+- 你的协议跨语言样本要保留原始字节还是语义期望？
+- 哪些差异需要归一化，哪些差异必须报失败？
+- 矩阵里尚未执行的格子，你会怎样标识？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

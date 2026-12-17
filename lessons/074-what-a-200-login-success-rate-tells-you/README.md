@@ -1,31 +1,33 @@
-# What a 200% login success rate tells you about a load report
+# 登录成功率怎么会有 200%？IM 压测的分母到底怎么算？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What a 200% login success rate tells you about a load report](./assets/cover-16x9.jpg)
+![登录成功率怎么会有 200%？IM 压测的分母到底怎么算？](./assets/cover-16x9.jpg)
 
-A historical connection-test report listed 10,000 target connections, 10,000 successful connections, 20,000 effective connections and a 200% login success rate. The inconsistency is visible in the report itself. It gives us a reason to audit the measurement. It cannot identify whether the problem originated in collection, duplicate delivery or a reporting formula.
+**TL;DR** 校验成功率先固定同一统计窗与对象，令成功结果计数至多等于尝试数。连接状态、登录状态以及有效会话要独立去重与呈现。
 
-![Counting one terminal outcome per authentication attempt](./assets/diagram-1.png)
+![压测评估的目标连接、真实尝试、接受与有效会话](./assets/diagram-1.png)
 
-## Choose a population that can be counted twice
+## 用尝试集合而非回调总数作分母
 
-For attempt-level login success, define a cohort of distinct authentication attempts and its observation deadline. The numerator is the subset of those attempts that reached a successful terminal outcome. Assign a new attempt ID to a genuine retry. Replaying an event for an existing success leaves the subset unchanged. For a cohort with zero attempts, show that there were no samples. Reporting zero percent would imply someone tried and failed.
+设登录尝试 A 成功、B 失败，B 的新尝试 C 成功。即使收到 A 的成功回调两次，登录尝试成功率仍为 2/3；按两个测试用户计算，最终用户成功率则是 2/2。两种统计都合法，答案取决于问题问的是尝试还是用户。
 
-Connection establishment, authentication and session occupancy each deserve a measure. A single client can establish TCP and authenticate successfully, producing two valid events on the way to one active session. Count active sessions by their state at a specified time, including exits. Adding the two event counts cannot recover that snapshot.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 连接尝试 | 对网络连接建立分别统计尝试和成功 | 不叠加登录事件 |
+| 认证尝试 | 按尝试标识关联唯一终态 | 同一回执重复计数会抬高比率 |
+| 有效会话 | 按实际会话去重并处理退出 | 不是连接成功数与登录成功数之和 |
 
-## Work it out for two users
+## 如何在测试环境复核
 
-Suppose the first user's attempt A succeeds. The second user's attempt B fails, then their fresh attempt C succeeds. The attempt success rate is two out of three. Both users eventually logged in, so the eventual user success rate for this two-user cohort is two out of two. Deliver A's success callback twice to the collector. Neither result should change.
+1. 给每次尝试唯一编号，汇总前先核对所有成功终态都属于本批尝试，再处理重复终态。没有尝试时显示无样本。
+2. 将真实登录终态和 TCP 建连分开列。同一连接可以各有一个成功事件；有效会话数再按会话状态和观察时点去重。
 
-Keep that tiny ledger beside the aggregate. It makes the denominator and deduplication key inspectable and gives a reviewer somewhere concrete to look if a chart changes.
+## 可继续讨论的问题
 
-## Exercise a timeout before scaling the test
-
-Use a second fixture with four known attempts, two successes, one explicit failure and one timeout at the deadline. The expected attempt success rate is 50%. If the two successful sessions remain open at the observation point, the active session count is two. Check the failure and timeout totals independently. Then replay one successful event and introduce one genuine new attempt. Only the new attempt enlarges the cohort.
-
-An aggregate that passes these checks has a defined interpretation under retry, replay and timeout. The historical run would still need its own raw attempt records to establish exactly how its impossible percentage arose.
+- 报告要优先公布重试后的最终用户成功还是每次尝试成功？
+- 零样本时用空值和显示 0% 有何不同？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

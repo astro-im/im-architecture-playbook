@@ -1,27 +1,32 @@
-# What happens to a group message after its author closes their account?
+# 用户注销账号，他在 100 个群里的聊天记录怎么处理？IM 注销与投诉闭环架构
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What happens to a group message after its author closes their account?](./assets/cover-16x9.jpg)
+![用户注销账号，他在 100 个群里的聊天记录怎么处理？IM 注销与投诉闭环架构](./assets/cover-16x9.jpg)
 
-A member closes their account after posting in dozens of groups. A week-old message is also the subject of an open complaint. The former member, someone still in the group, and the reviewer assigned to the complaint each need an answer from support. Each person reads a different record. An anonymized avatar on one screen settles very little about the other two.
+**TL;DR**　账号生命周期、群里的旧消息和投诉工单各有自己的记录。验收要从三种身份回读同一个案例，只检查注销状态会遗漏另外两方看到的结果。
 
-## Walk through the account lifecycle
+## 一条旧发言，准备三个观察点
 
-In AstroIM's documented flow, a deletion request starts a seven-day cooling-off period during which the user can withdraw it. At expiry, the next step depends on whether the configured workflow requires approval. Preserve the request identifier, review state and execution outcome through retries. A job that repeats after an interruption needs to know which operations have already completed.
+用测试账号甲发一条带唯一演示文字的群消息。乙是群内另一成员，提交针对甲的测试投诉并关联消息标识。记录群、消息和工单的测试标识。投诉文档区分了关联消息标识与图片、视频证据，当前版本不在工单里留存消息正文快照。
 
-After deletion, check that login is blocked, profile and contact data are anonymized as specified, and the group service has processed the request for the member to leave. A delayed membership update can show up after the account service has already reported completion. Recording the group result alongside the account result makes that difference visible to support.
+## 注销按阶段检查
 
-![Stages of an account deletion request and related records](./assets/diagram-1.png)
+甲提交申请后进入七天冷静期，可以撤回。分别使用需要人工审核和无需审核的配置检查到期分支；只有完成注销才验证账号登录被拦、退群及资料匿名化。跨服务操作还要看分项结果，例如群成员列表和设备连接，单凭账号状态不足以说明每一项都执行成功。
 
-## Look up the same message from another seat
+![注销冷静期、撤回及审核分支](./assets/diagram-1.png)
 
-Before starting the test, have the departing member post harmless, distinctive text with a sample attachment. Record the group and message IDs. After deletion, have a remaining member reopen the conversation. Inspect the author label, body and whether the attachment opens. The documented anonymization step does not specify one retention outcome for all group history. Record the product's intended behavior for each item before marking the test as passed.
+## 让群成员与处理人分别回读
 
-The complaint ticket can link to the message ID and retain authorized image or video evidence. In the version described, the ticket does not snapshot the message body. Have the assigned reviewer reopen the ticket and list what evidence remains accessible through that role. Seeing a message ID establishes a reference, without establishing that the original text remains available.
+乙重开会话定位原消息，分别记下作者展示、正文、附件能否打开。工单处理人再用获授权的身份检查关联标识、证据和处理记录。注销文档说明了资料匿名化，没有规定所有群旧消息的统一去留。先让产品明确各类数据的期望，再把观察结果与之逐项比对。
 
-Run withdrawal once before testing expiry. Exercise both approval branches and repeat an execution step in a fixture. A consistent record across those attempts lets support answer all three people with the results they actually see.
+**核对依据**　用户注销模块完整文档.md / 投诉模块后端设计.md
+
+**适合接着讨论的问题**
+
+1. IM 注销应如何分开处理账号、关系和消息记录？
+2. 注销期间投诉仍在处理，如何保留必要的审计记录？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

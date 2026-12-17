@@ -1,27 +1,37 @@
-# The status page lost a row. Did the cluster lose a node?
+# 如何分清业务容量不足、节点失联和监控采样超时？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The status page lost a row. Did the cluster lose a node?](./assets/cover-16x9.jpg)
+![如何分清业务容量不足、节点失联和监控采样超时？](./assets/cover-16x9.jpg)
 
-A group send slows down just as one node disappears from a dashboard. The timing makes node failure an attractive explanation. Yet the status page could simply be drawing its rows from the current batch of metric samples. One slow collector would then erase a healthy node from the display, exactly when you need to see what that node is doing.
+**TL;DR** 节点身份从成员视图读取，用户体验用真实请求样本判断，指标值必须带新鲜度。三个来源可以同时给出不同结论，状态页应完整保留这种差异。
 
-## Build the row from membership
+![成员事件、业务请求、指标采样三条观察轴](./assets/diagram-1.png)
 
-Read node identity and membership state from the cluster view. Record changes in reachability and the method instances visible to callers. A node can become unreachable before it is removed, and a single missed metrics response settles neither question. Keep the member's row visible while it remains in that view. Attach the time of the last valid sample and mark a missing current value as stale or unknown. Filling in zero changes a statement about missing information into a false measurement.
+## 关键路径与边界
 
-![Membership events, request stages and sample freshness on separate timelines](./assets/diagram-1.png)
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 节点不可达 | 成员视图与方法实例集合出现变化 | 只看到采集超时不等于退群 |
+| 业务容量不足 | 调用延迟、排队或下游耗时从同一阶段持续抬升 | 单个指标尖峰可能只是一轮采样抖动 |
+| 采集异常 | 节点和请求仍好，指标标记缺失或过时 | 用零填补会误导容量判断 |
 
-For business impact, follow a few representative requests. Capture when each enters the queue, starts executing and returns to the caller. Keep the service role with the measurement. Ingress, message processing, conversation state and push delivery can have different capacity constraints. When the membership is stable and the wait before one role grows across several samples, inspect that queue and the service it depends on. A single cluster-wide latency average hides which stage absorbed the extra time.
+一个诊断台应同时保存成员事件时间、请求的阶段耗时、最后有效采样时间。用测试切断采样而保留真实收发，再做一次模拟的任务积压；核对两种情况下的状态标签是否真的不同。
 
-## Produce two incidents that look alike on a red dot
+## 可复查的验收用例
 
-Pause only the metrics collection for one test node while two accounts continue to exchange identified messages. The member should remain visible and calls should complete. The metric cell should show its age or absence. If the entire row vanishes, the dashboard is deriving identity from sample delivery.
+1. **只暂停采样**。在隔离环境暂停单节点的测试指标采集并维持测试收发。预期状态页仍有该节点，仍能收发，指标标为过时或缺失。
+2. **只拉长任务执行**。保持健康检查和成员状态正常，让测试处理任务受控变慢。预期用户路径延迟及队列等候上升，故障指向处理链路。
 
-Restore collection. This time slow down a test handler while keeping membership and health checks active. Submit enough representative work for requests to wait behind it. Check queue waiting time and execution time separately, alongside the user-observed response latency. You should now see evidence on the business path while samples continue to arrive.
+进程角色及状态采样的责任可从文档核对。具体仪表盘与告警阈值以部署环境验收为准。
 
-Choose alert thresholds using the deployment's sampling interval and its observed request behavior. The two exercises verify whether operators can distinguish missing observations from slower work. Neither exercise alone sets a universal threshold for declaring a node lost.
+实现依据：08-独立服务编写规范.md:127。
+
+## 可继续讨论的问题
+
+- 采样多旧应显示为「陈旧」？
+- 业务探针和采样都成功，哪种延迟增长仍值得触发容量告警？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

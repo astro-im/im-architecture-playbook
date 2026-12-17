@@ -1,25 +1,28 @@
-# A friend request takes two routes through a chat client
+# IM 下行通道怎么设计才不乱？“L1 系统通知 + L2 业务透传”双层下行规范
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A friend request takes two routes through a chat client](./assets/cover-16x9.jpg)
+![IM 下行通道怎么设计才不乱？“L1 系统通知 + L2 业务透传”双层下行规范](./assets/cover-16x9.jpg)
 
-A phone reconnects after a friend request arrived. The bell shows a new item. The contacts screen still says there are no pending requests. Both screens can be behaving exactly as their event handlers specify. The problem appears when a client implements only one of the two reads needed to recover after a disconnect.
+**TL;DR**　申请到来时，通知中心和联系人列表都会动。把两帧按同一种协议解码，会造成铃铛重复或业务列表空白。测试时应分别断言通知项和申请对象。
 
-## What the bell can recover
+## 打开一帧看载荷
 
-AstroIM's downlink specification assigns system notifications to L1. The APP service stores the notification before sending it to an online client via `APP/s_ntfs`. The live payload is a `NtfPush` envelope containing a `NtfItem`. The item names the domain and the action, such as a contact request arriving or being accepted. The envelope's `sync` field describes a change to the notification record, such as an update, read or deletion. Using that field as the contact action can give “mark as read” a meaning the sender never intended.
+L1 的出站方法为 APP/s_ntfs，实时包使用 NtfPush，里面的 NtfItem 承载通知类别和业务操作。同一条通知经实时包和 APP/ntfs 补拉出现时，按事件标识合并。包上的 sync 区分更新、已读和删除；通知正文里的操作才说明是收到申请还是申请已被接受。
 
-If the device misses the live envelope, it can fetch the same item via `APP/ntfs`. Merge on the notification event ID. Otherwise a perfectly ordinary sequence, receiving the live item and then refreshing the inbox, can put two rows under the bell. The category and business action travel in the notification payload so a consumer can interpret a stored item without the original MQTT transport metadata.
+![同一好友申请进入通知中心和联系人列表的两条路线](./assets/diagram-1.png)
 
-![A stored notification and a live contact event feed different screens](./assets/diagram-1.png)
+## 拔掉网络再重连
 
-## What the contacts screen needs
+同一份好友申请的另一帧来自 CONTACT/s_friendRequest，载荷就是申请对象 Request，在线时交给业务页。离线丢掉这帧，重连后用申请列表查询恢复。当客户端把这条领域对象也登记成通知，就会多一条铃铛记录；只补拉通知又会让好友申请页继续显示旧数据。
 
-L2 lets a feature send a live event in its own vocabulary. In this case `CONTACT/s_friendRequest` carries a `Request` object. An open contacts screen can show the pending request immediately. After going offline, the screen asks the contacts service for its latest request list. A request could have been accepted on another device while this one was disconnected. Replaying an old event over that fresh list could bring back an action that has already been taken.
+给离线账号发送申请，重连后调用两处读取接口，记下通知事件标识与申请标识。再模拟先收到实时通知、随后补拉相同通知，确认只有一个通知项和一条申请，且读通知不会触发接受申请。以上是接入验收步骤，各端的实测结果应分别登记。
 
-To test the distinction, disconnect the receiving account, send it one request and reconnect. Capture the notification event ID from the inbox fetch and the request ID from the contacts query. Expect one stored alert and one pending request. Mark the alert read and fetch the request again. It should remain pending until someone acts on it. Then deliver a live notification followed by its fetched copy and check that they merge. These are acceptance checks for a client integration. The protocol specifies both recovery reads, while each client still needs to demonstrate that it performs them.
+**适合接着讨论的问题**
+
+1. IM 消息、系统通知和刷新事件应该共用一个下行吗？
+2. 透传丢失后，业务页面怎样恢复正确视图？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

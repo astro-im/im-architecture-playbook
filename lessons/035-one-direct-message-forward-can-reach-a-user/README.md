@@ -1,25 +1,32 @@
-# One direct-message forward can reach a user with two devices
+# 架构做减法的艺术：为什么我们砍掉了单聊 Fanout 抽象，改成单聊直转？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![One direct-message forward can reach a user with two devices](./assets/cover-16x9.jpg)
+![架构做减法的艺术：为什么我们砍掉了单聊 Fanout 抽象，改成单聊直转？](./assets/cover-16x9.jpg)
 
-Alice sends a photo to Bob. His phone is online and his desktop is asleep. The application already knows Bob is the intended recipient. Building a list containing only Bob, iterating over it and wrapping the photo in a per-user forwarding request tells the gateway nothing about his devices. The gateway still needs to resolve Bob's available connections.
+**TL;DR**　在默认消息处理器里，单聊写入完成后直接走单聊策略。它取消息里的目标用户，交给转发器一次。被省掉的是生成收件人列表和逐人调用的工作，策略注册接口仍然存在。
 
-## Dispatch on what the handler already knows
+## 在找成员以前看会话类型
 
-After the direct message has gone through its write path, the default handler checks the conversation type. For a single chat, it can select `SingleChatDirectForwardStrategy`. The strategy checks the target in the message metadata and hands the enriched message to `MessageForwarder` once. The registry selects the strategy suited to this type of conversation. It can do that without sending every direct message through the general recipient-list resolver.
+设甲给乙发照片，乙的手机在线、桌面端稍后才上线。服务端此时已知道业务收件人是乙。再让通用解析器返回一个只含乙的列表，随后把同一份消息包装成一份逐人请求，增加的工作没有改变目标。默认处理器对 SINGLE 先分支，注册的 `SingleChatDirectForwardStrategy` 只接受单聊类型。策略核对元数据里的目标后，把已经补好字段的消息交给 `MessageForwarder`。
 
-A successful strategy result of `forwardCount=1` therefore has a precise unit. One forwarding request targeted Bob. The number would still be one if both of his devices were online. When target metadata is missing, the strategy can skip the send and return zero. The normal application entry may reject such an input earlier, so use a synthetic object to test that strategy branch directly.
+![单聊直取收件人与群聊选择成员](./assets/diagram-1.png)
 
-![Direct chat can route a stored message using the known recipient](./assets/diagram-1.png)
+## 读日志时给数字加上单位
 
-## Follow the photo beyond the forwarding request
+正常返回中的 `forwardCount=1` 描述这次策略发起的一次转发。它不知道乙有几台终端，也没有等待乙打开照片。对比空目标分支更容易看出这个单位，策略在缺失元数据或目标为空时返回跳过，转发数为零。上层入口可能更早就拒绝这种消息，测该分支时可以直接向策略传入合成对象。
 
-Give the phone and desktop distinct test identities, keep the desktop disconnected, and send the photo through the normal application entry. Capture the server message ID, the target handed to the forwarder and the number of recipient-list lookups. On the phone, check whether the photo arrived under that ID. When the desktop reconnects, trace the history or synchronization path and verify that it can display the same message. Any synchronization to Alice's other devices belongs in a separate observation.
+群聊还需要从群标识找到允许接收的成员。群发送服务的转发方法读取有效成员，再按分发模式组织消息。比较两个入口时，分别计数“解析成员调用次数”“转发请求数”“最终收到的设备数”。否则，一台设备和一个用户会混进同一个计数器。
 
-For a group control case, use a room with known active membership. The group service starts with the group identifier and resolves the eligible users before dispatch. Record candidate members, selected users and endpoint arrivals as separate counts. To evaluate the direct-chat change, compare member-resolution calls and routing time for equivalent sends. Strategy selection tests can show which messages match the direct path. A normal-entry trace can show what work that path saves, and the two-device test can establish what Bob actually received.
+## 两个测试回答不同问题
+
+现有策略测试覆盖 SINGLE、GROUP 与空请求的匹配范围，能证明何时选中策略。验证一次真实分派，还需要通过正常消息入口发给乙，同时记录目标解析器是否被调用，以及交给转发器的目标。另让乙的桌面端恢复后拉取记录，以服务端消息编号对齐手机与桌面端，两项结果各自登记。
+
+**可承接的问题**
+
+- 统计在线送达率时，分母应该用用户、设备，还是转发请求？
+- 群聊分发如何在展开成员前后分别测量处理成本？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

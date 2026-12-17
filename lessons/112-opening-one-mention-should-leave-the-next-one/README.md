@@ -1,27 +1,30 @@
-# Opening one mention should leave the next one unread
+# 点击一条提及，怎么跳到原消息，又只清掉这一条提醒？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Opening one mention should leave the next one unread](./assets/cover-16x9.jpg)
+![点击一条提及，怎么跳到原消息，又只清掉这一条提醒？](./assets/cover-16x9.jpg)
 
-Two messages in the same group mention you. The earlier one asks for a document review. The later one asks about the release date. You tap the review request, land on the right message, go back, and find both entries gone. Navigation worked. Something still marked more reminders as read than you selected.
+**TL;DR**　提及列表、提及未读数和会话已读使用不同接口。要发现“误清整群”，最有辨识力的样本是同一群的两条未读提及，点击其中一条后查看两条各自的状态。
 
-## Use two mentions from the same group
+## 为何要选同群的两条
 
-Putting the mentions in different groups would let an implementation with a group-wide update pass the test. Query two unread items with `searchAtMe` and record their distinct message IDs, the group and their positions in the conversation. Tap the earlier item. The app should open the existing conversation at the review request, using the location supplied for that message. A successful jump is observable before any change to the mention list.
+按 searchAtMe 取两条未读记录，分别记下消息标识和群内位置。点击较早一条，确认会话跳到对应消息，单条写回只携带它的消息 ID。记录 markAtMeRead 的 markedCount 和 failedMessageIds，返回列表再查。若两条同时消失，要检查是否误传了群范围，或者在客户端用会话已读覆盖了提及未读。会话自身按既有路径上报，两个计数可以不同。
 
-Once the target is located, send its message ID to `markAtMeRead`. Check the returned `markedCount` and `failedMessageIds`, then query the list again. The release-date question should remain unread. Opening a conversation may also report the conversation's own read position through its existing interface. Using that broader update to clear the mention list could make the release-date question disappear even if the single-item write was correct.
+![定位原消息、写回单条提及和独立会话已读](./assets/diagram-1.png)
 
-![Locating a message, marking the selected mention and preserving unread state after a failed mark](./assets/diagram-1.png)
+## 把空、失败、重复分开验
 
-## Make a successful jump and a failed write coincide
+用相同查询先成功取一页，再让下一页失败：页面应保留前一页并允许重试。只有成功且总数为零才显示空状态。让单条写回失败时，原消息仍可定位，该提醒仍未读；直接离开列表也不会补发标记。若用户重复标记同一条，以服务端返回数量和失败项判断，不在本地连续减数。
 
-Arrange for the mark request to fail after the conversation opens. The user should still be able to read the review request in context. Back in the mentions list, that item should remain unread so the operation can be retried. Leaving the list without opening an item should send no mark request. For a repeated tap, use the server's returned count and failure list. Subtracting one locally on every attempt can eventually erase the count for a different message.
+## 进度如何理解
 
-Loading errors need equally precise treatment. Fetch a page successfully, then fail the next page. Keep the earlier entries and provide a retry. Reserve the empty state for a successful query with no records. On a client bundled with an older library that lacks the required symbols, show the feature as unavailable.
+需求记录显示三个类型化接口已经进入开发分支，五份随包库已核对导出符号。旧包缺少符号时入口应显示不可用。符号可找到只证明可以接线；完整跨端行为和 Web 浏览器真实登录仍需验收。
 
-The development record covers three typed interfaces and verifies exported symbols in five bundled libraries. That establishes that clients can wire up the calls in those builds. Verification still needs a signed-in browser and cross-client checks of navigation, the server's per-message result and the unread entry the user deliberately left behind.
+**适合接着讨论的问题**
+
+1. @我 数据应该从服务端查询，还是侧重本地筛选？
+2. 定位失败和标记失败应如何分别显示？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

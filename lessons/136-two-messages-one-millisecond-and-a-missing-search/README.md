@@ -1,27 +1,30 @@
-# Two messages, one millisecond and a missing search result
+# 同一毫秒跨频道发了两条消息，搜索怎样稳定翻页？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Two messages, one millisecond and a missing search result](./assets/cover-16x9.jpg)
+![同一毫秒跨频道发了两条消息，搜索怎样稳定翻页？](./assets/cover-16x9.jpg)
 
-Put the word “schedule” into two text channels. Give both messages the same send time and, as happens to be possible, sequence number 7 in their respective conversations. Search across the channels with a page size of one. The first page looks fine. Asking for messages strictly older than its final timestamp skips the other message. Including the same timestamp leaves the server with no way to tell which one it has already returned.
+**TL;DR**　跨频道游标按发送时间、会话标识、会话内序号标记结果边界。下页原样回传上一页的游标，服务端重算可见频道范围。
 
-## Make ties distinguishable in the ordering
+## 把分页缺陷缩成两行数据
 
-A conversation sequence identifies a position inside one conversation. It can be a useful before_seq boundary for searching a single channel. In a search spanning channels, the sequence needs its conversation ID. AstroIM's cross-channel cursor encodes a tuple of send time, conversation ID and local sequence. Two messages from different conversations can share the first and last values while remaining distinguishable in the middle.
+建两个允许当前成员读历史的文字频道。令两条演示消息发送时间相同，关键词都用“排期”，各自的会话内序号都为 7。每页取一条，完整遍历应各得到一次。时间戳和局部序号在该例中都相同，只有把会话标识纳入排序，才能区分两个页边界。
 
-The service uses the tuple to establish a consistent page boundary. It returns an opaque next_cursor, and the client passes that value back unchanged on the subsequent request. The client need not reconstruct a timestamp from a formatted date or extract fields from the cursor. A result also carries its channel identity and sequence, so a click can open the message in the conversation where that position makes sense.
+![同一毫秒两条消息，搜索翻页会丢一条吗？的机制示意](./assets/diagram-1.png)
 
-![Cross-channel search cursor ordered by send time, conversation and sequence](./assets/diagram-1.png)
+## 对照三种第二页
 
-## Re-evaluate what the reader can see
+第一种直接回传 next_cursor，继续当前查询；第二种用非法游标，预期得到参数错误；第三种在第一页后收回一个私有频道的访问资格，第二页只能给当前有权看到的记录。当可读文字频道为空时，服务端直接回空页。排序规则解决并列值的先后，期间发生的撤回、删除、权限变更仍能改变查询集合。
 
-Before searching, the service determines which text channels are currently readable by the user and considers eligible messages that have neither been deleted nor withdrawn. If there are no readable text channels, an empty page is a valid result. An invalid cursor produces a parameter error, for which the client can offer to restart the search. Combining these into one empty state would send someone debugging channel access when their search position was simply unusable.
+单频道接口可另设 before_seq；把它搬到跨频道查询会丢失会话上下文。命中结果保留频道 ID 和其会话内序号，界面跳转也应同时使用这两项。
 
-In the two-message fixture, pass the returned cursor into page two and confirm that the two channel-and-sequence pairs appear exactly once across the pages. Then start again and revoke access to one private channel between requests. Subsequent results must reflect the current permissions. Withdrawing a message can also change which hits are available on the next request.
+**核对依据**　cmty-channel-message-search.md:13
 
-The tuple defines ordering for the eligible records seen by each request. It does not freeze membership, content or permissions for the duration of a search. Testing continuous writes and tuning query performance are separate exercises from proving that two equal timestamps can straddle a page boundary correctly.
+**适合接着讨论的问题**
+
+1. 为什么会话序号不能单独充当跨频道排序键？
+2. 游标跨页期间撤回了消息，客户端该怎样呈现？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

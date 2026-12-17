@@ -1,31 +1,32 @@
-# A recall error should survive a language switch
+# 服务端升级了错误码，各端怎样认出同一个错误并正确翻译？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A recall error should survive a language switch](./assets/cover-16x9.jpg)
+![服务端升级了错误码，各端怎样认出同一个错误并正确翻译？](./assets/cover-16x9.jpg)
 
-A user tries to recall a group message after the allowed time has elapsed. Change the interface from Chinese to English and repeat the operation. The explanation on screen should change. The original message should remain visible in both languages, and neither version should invite the user to retry an expired operation. A client that searches the server's prose for a familiar phrase can lose that behavior as soon as someone translates the sentence.
+**TL;DR**　错误分类的输入应包含操作、模块与机器码。界面语言负责渲染说明，账号偏好负责选择语言。已有 Web 偏好同步记录只覆盖第三件事，跨端一致性需要额外契约测试。
 
-**TL;DR** Map the complete business code and operation to a stable reason. Localize that reason, and test the recovery action in both languages.
+## 一个能查证的码，一个未收录的码
 
-## Classify the full response in context
+群撤回文档给出的 3044040 表示超过撤回时限。在错误映射夹具中保存操作、完整码、期望的分类和恢复动作。再选一个明确标为模拟的未知码，期望保留“原因未知”，不要猜成网络断开并触发全局重连。
 
-AstroIM's group recall guide gives the machine code `3044040` for a recall outside the time window. Preserve the entire value, the operation and its module when mapping it to a typed reason. Reading a few digits as an HTTP status could turn a known business refusal into a misleading “missing resource” message.
+![同一个错误怎样显示两种语言](./assets/diagram-1.png)
 
-For a compatibility test, make one fixture with that documented response and another with an explicitly synthetic, unknown code. For the known case, expect an expired-window reason, the original message and no retry action. For the unknown case, explain in the current language that the operation could not complete. Preserve the machine code in redacted diagnostics. An unfamiliar business response offers no basis for restarting the connection.
+错误按操作和机器码分类，语言选择影响展示；这是映射设计，不代表各端已经同版。
 
-![From an operation and machine code to localized feedback](./assets/diagram-1.png)
+## 用相同响应切换语言
 
-## Drive both languages with the same fixture
+把夹具分别交给中文和英文显示层，检查文案可读性、是否保留原消息、重试按钮是否符合定义。只允许文案和显示格式受语言影响。服务端换了句子但机器标识相同时，分类应稳定；旧构建未收录新码时，至少要有通用的安全提示。
 
-Render each response with both language settings. Record the classified reason, user-visible explanation and available actions. Change the server's wording while keeping the machine identifier fixed and repeat. The important comparison is whether the same known refusal continues to leave the same message in place. Reviewing two translated strings without exercising the buttons would miss half of this contract.
+## 偏好同步单独验证
 
-## Test preference storage on its own
+在 Web 中切换语言后，让设置提交失败，页面应停在所选语言并提示云端未保存。重登时若读取到受支持语言再应用；没有值或遇到不支持的语言则保留本机选择。单测错误映射不能证明账号偏好跨端同步，二者应保留各自结果与支持范围。
 
-The Web preference change applies a selected language locally and, for a signed-in user, saves the preference to the service. If the save fails, the interface keeps the local choice and reports the failure. On a later login, apply a supported server value. A missing or unsupported preference leaves the local choice intact.
+## 可以继续讨论的问题
 
-That Web change was merged. Browser acceptance with a real login was still outstanding in the record. The preference change also says nothing about which error-code mappings each SDK ships. To compare implementations, run the known and unknown fixtures through each named build and record its classification and recovery behavior.
+- 客户端收到未收录的错误码时该给什么恢复动作？
+- 为什么语言偏好保存成功仍不能证明错误文案正确？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

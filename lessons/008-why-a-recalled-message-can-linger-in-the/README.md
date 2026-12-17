@@ -1,29 +1,49 @@
-# Why a Recalled Message Can Linger in the Inbox Preview
+# 谁拥有消息正文，谁维护会话摘要和未读？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why a Recalled Message Can Linger in the Inbox Preview](./assets/cover-16x9.jpg)
+![谁拥有消息正文，谁维护会话摘要和未读？](./assets/cover-16x9.jpg)
 
-Alice recalls a message about where to meet. Bob sees the recall notice in the open chat. When he backs out, the inbox still shows the original words. Before refreshing the app, capture both views. Refreshing may rebuild the list and erase the best evidence of where its incremental update stopped.
+**TL;DR**　消息服务管理正文及正文状态，会话服务维护按用户可见的列表状态，客户端按增量更新本地视图。
 
-## Find the change to the message
+## 复现场景与观测记录
 
-The messaging service can identify the affected body by conversation and server message ID. It checks whether the requester can recall that message, changes its visible state when the request succeeds, and produces the corresponding update. Record the conversation, the message ID, and the result. A client event for that same ID tells you which row changed in the open chat. You can make this correlation without copying the recalled text into logs.
+A 撤回了自己刚发的“地点在东门”。聊天窗里那行已经变成撤回提示，返回会话列表时，旧摘要还挂在那里。把正文和列表当成两份独立进度，就能找到究竟是哪一次更新还没到。
 
-## Follow the change to Bob's list
+下表使用演示数据，验收时可把“观测”替换成实际事件、日志字段或测试断言。
 
-The conversation service owns Bob's preview, unread count, pinned state, and deletions from his list. Some of these values derive from message events. Others change when Bob acts on his own inbox. For example, pinning a conversation can move its row while leaving the last message untouched. AstroIM assigns conversation changes a user-scoped sequence called `sync_seq`. Use Bob's sequence to track his list even when Alice and Bob are looking at the same server message ID.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 聊天窗收到撤回 | 日志带被撤回的服务端消息 ID | 可核查消息域处理了哪条正文 |
+| 同时检查列表摘要 | 会话增量携带本用户的变更顺序与记录类型 | 判断服务端列表是否已发出对应更新 |
+| 离线设备重新上线 | 从该设备已有会话水位请求，应用增量后的本地列表变化 | 区分会话端产出与本地投影未更新 |
 
-![A recall traced through its server message ID, conversation-list update, and an offline device's saved position.](./assets/diagram-1.png)
+![谁写正文谁维护会话原理图。消息服务管理正文及正文状态，会话服务维护按用户可见的列表状态，客户端按增量更新本地视图。](./assets/diagram-1.png)
 
-Inspect the affected conversation record in the updates returned to Bob. Did the server produce the revised preview? Which sequence and record type did it return? On the client, check the last applied sequence and inspect the cached row after the update. This separates an old preview already present in the response from a corrected preview that the device failed to display.
+## 撤回先改变的是消息域
 
-## Try the same recall with a second device offline
+正文通过会话范围与服务端消息 ID 定位。说明撤回时，业务应在自己的权限约束下改变可见状态并形成相关更新，实例里不需要输出上一条私密正文。排障至少记下被变更的消息 ID、业务结果、它所属的会话，便于会话侧的更新关联到同一件事。
 
-Leave Bob's phone disconnected during the recall. When it returns, let it request conversation changes from its saved position. Check that it applies the returned updates, including deletion markers where relevant, before inspecting the inbox again. A full login and a fresh list can conceal a faulty incremental path.
+## 列表摘要与未读有独立进度
 
-Specify the expected preview and unread count for the case you tested. Recalling the last visible message can affect the preview differently from recalling an earlier one. The intended unread change depends on product rules and read progress. The test passes when each device reaches the expected view from its own saved state.
+会话域维护每个用户看到的列表、摘要、未读、置顶和删除等状态，其中一部分是根据消息事件维护的投影。发送者、接收者、不同设备的读取进度都会影响最终展示。给会话记录分配的是用户范围的 `sync_seq`，相同消息序号并不能定位这位用户列表中的全部变更。
+
+## 客户端切换页面时，两个投影都要对上
+
+聊天窗口可先收到撤回事件，本地会话列表也可能因此得到一次更新，但要观察列表是否应用会话增量。可为在线和离线设备分别检查收到的变更编号，确认后续同步会应用删除标记、摘要更新和本地缓存更新，避免重新登录才碰巧刷新完整列表掩盖问题。
+
+## 验收口径
+
+撤回与未读数怎样联动取决于具体产品规则，也受删除、最后一条可见消息等情况影响。这里可验证的是不同状态各自归属、更新事件能否关联，以及设备能否按各自进度收敛。
+
+**实现依据。** 《会话增量同步服务端接入文档》的同步序列和软删除、《独立服务编写规范》的单聊与会话职责、`ConversationSyncSeqAllocator`。
+
+## 可承接的讨论
+
+- 你遇到撤回后摘要没变时会先查哪个同步事件？
+- 怎样追踪同一会话在两台设备上的本地应用进度？
+- 哪些会话字段需要看用户范围，哪些需要按消息追踪？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,31 +1,33 @@
-# What an offline license can tell a self-hosted service
+# 私有化软件交付给客户，怎么防破解和超额使用？离线 License、SKU 与字节码保护
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What an offline license can tell a self-hosted service](./assets/cover-16x9.jpg)
+![私有化软件交付给客户，怎么防破解和超额使用？离线 License、SKU 与字节码保护](./assets/cover-16x9.jpg)
 
-An installer arrives at a customer site with a release package and a valid license file. The service starts. An operator opens a feature that the customer did not buy. What should happen? The software needs to answer two different questions locally. Did the issuer sign these terms, and do those terms authorize this particular operation?
+**TL;DR**　签名证明内容出自签发方，SKU 确定权益，业务服务执行约束。
 
-## Carry the terms into the installation
+## 把离线许可证当作一份可验证的权益快照
 
-In AstroIM's license design, the issuer holds the private signing key. The installation receives a public verification key and a signed snapshot containing customer identity, the term, and any applicable features and limits. That makes a local decision possible on a disconnected network. If the commercial team later changes what a named package includes, the installed copy still describes what was issued at the time.
+离线端拥有公钥，读取签发方签名的客户、期限、功能与额度。签名核查与业务判断是两个观察点：一份合法签发的许可，也可能不包含当前调用的功能。签发时把具体权益写进许可快照。以后商务调整了同名套餐的内容，客户手中原有的许可仍按签发时的条款校验。管理端的 v2 说明已记录部分功能门禁与用户总量预检。多个客户端同时占用最后一个群名额，属于数据所属服务需要另行验证的并发边界。
 
-Suppose a package includes clustering and a connection allowance. A single package label is convenient on a quote. Software needs separate answers for opening a cluster feature and admitting another connection. A signature check can establish the origin and integrity of the snapshot. A service handling a request must still interpret the applicable feature or limit and decide what to do.
+![离线授权与功能权益](./assets/diagram-1.png)
 
-![Offline issuance, local signature verification and enforcement of service entitlements](./assets/diagram-1.png)
+## 如何验收两份不同的测试许可
 
-## Locate the service that owns the decision
+选择两个内容不同且都合法签发的测试许可。验证相同版本服务对授权功能、缺失功能和数量上限的响应；在日志里保留脱敏的许可版本和拒绝原因。把测试与制品完整性检查分开记录，避免将打包保护解释为授权检查已经覆盖。
 
-The documented v2 management release includes signature verification, selected feature gates and a preliminary total-user check. Concurrent limits for creating or joining groups are listed as subsequent work. This matters when two requests compete for the final available place. Both can see the same count in a preliminary check. The component committing the membership change has to coordinate the decision and the write to enforce that limit.
+| 验证动作 | 观察结果 |
+|---|---|
+| 同一制品，换入两张均有效但权益不同的测试许可。 | 合同包含项能使用，未购买项应在已接入门禁的业务入口得到明确拒绝。 |
+| 模拟到期，按约定流程换发测试授权。 | 核对生效时点、版本和现场回执，再单列尚未实施的并发限额。 |
 
-Bytecode protection adds to the effort of analyzing the distribution. It answers a separate question from whether a particular server operation enforces a purchased allowance. For handover, identify each protected operation and the release in which its check actually runs.
+技术依据见《离线许可证使用指南》《IM SKU 与功能授权设计》。
 
-## Rehearse a renewal without changing the program
+## 可继续讨论的问题
 
-Use two valid test licenses with different entitlements against the same release. Select a feature that already has a service-side gate. Observe an allowed action, a denial for the missing feature and the result at an implemented limit. Then exercise expiry and replace the license through the agreed offline process. Record which version the service loaded, when it took effect and how the operator can distinguish expiry from a missing entitlement.
-
-An offline installation cannot learn about a later contract change until updated information reaches it. An explicit renewal handoff, an agreed response to clock discrepancies and a local verification receipt give the customer a workable procedure even when the site stays disconnected.
+- 离线客户怎样安排续期与授权更换？
+- 为什么仅隐藏菜单不足以执行功能权益？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

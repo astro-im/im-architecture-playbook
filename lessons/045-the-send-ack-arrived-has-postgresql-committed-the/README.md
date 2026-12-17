@@ -1,27 +1,32 @@
-# The Send ACK Arrived. Has PostgreSQL Committed the Message?
+# 进内存、入持久化队列、写入 PostgreSQL，哪一步可以恢复什么？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The Send ACK Arrived. Has PostgreSQL Committed the Message?](./assets/cover-16x9.jpg)
+![进内存、入持久化队列、写入 PostgreSQL，哪一步可以恢复什么？](./assets/cover-16x9.jpg)
 
-Message M8 appears in a node's recent-message cache. Its sender already has an acknowledgment. If the process exits now, where could a fresh process read M8? A useful answer begins by identifying the send entry point. AstroIM's shared persistence engine and its group-send implementation both schedule background work, but they do it in different places.
+**TL;DR**　共享持久化引擎使用进程内有界队列。群发送入口则把 PG 操作提交给执行器，之后可以发送回执。两条路径都需要单独检查数据库结果；单凭任务提交或回执时间无法判断重启后还留有什么。
 
-## Put a message ID on the queue timeline
+## 先认清自己测的入口
 
-The shared engine uses a bounded in-process queue and writes messages to PostgreSQL in batches. The engine tracks accepted, processed, failed and dropped work. Queue depth can explain why a worker is running behind. Even a perfect set of counters cannot tell you whether one specific message committed. Carry the same business identity from the original request through the local L1 write, acceptance into the queue, worker execution and database row.
+共享引擎的 MessagePersistEngine 持有 ArrayBlockingQueue，入队、已处理、失败和丢弃各有独立的计数。消费滞后时队列深度可以解释等待，但总量不能定位单个业务对象。给演示消息 M8 留一个稳定标识，对上接收、L1 可读、任务执行和 PG 行出现的证据。
 
-On the group path, the service writes to L1 and submits the repository call to an executor. The outer flow can then send its ACK. A fast executor might finish the write before the ACK leaves in one run. That observation alone tells you little about what the caller waits for when the database is slow. The dependency in the call path determines the contract.
+群路径里的 persistGroupMessage 把仓库调用包在执行器任务中；外层可以随后发送 sendAck。若数据库很快，提交也可能恰好先完成。两条日志在一次运行中的先后，只能描述那一次，不能据此承诺每条回执都等待事务完成。
 
-![Local visibility, queued work and a committed PostgreSQL record](./assets/diagram-1.png)
+![共享路径中的持久化阶段](./assets/diagram-1.png)
 
-## Run the reader after each boundary
+## 把可恢复范围写成验收断言
 
-In an isolated test, pause the background consumer and submit M8. Check whether the sending node can read it locally. Use an independent database connection to look for the same identity. Record queue acceptance and worker start separately so you can explain a missing row. Release the consumer and check when the committed record becomes visible.
+在隔离测试中暂停后台消费者，提交演示消息。先查本机 L1，再用独立数据库连接按同一业务身份查已提交行。随后恢复消费者并记录何时出现持久记录。若还要验证进程重启，分别在任务待办、已提交两个时点重启应用，用新进程查询，排除旧 L1 命中。测试结果中把客户端重发也单列，否则重发补回的数据容易被算成服务端自动恢复。
 
-To extend the exercise across an application restart, run it twice. Stop once with the task pending and once after confirming its commit. Query from a fresh process in each case. Keep client resends identifiable. A row created by a later resend can otherwise look like a successful replay of the original pending task.
+## 给派生索引留一条观测
 
-The shared path updates a Redis message index after the PostgreSQL write succeeds. If the row is present while the index lags, inspect index progress and the pull path's database fallback. Report those outcomes separately. The application WAL proposal would add another possible source of pending work, but any claim that M8 can be replayed from it requires evidence that this particular entry point wrote a readable record.
+共享路径文档把 Redis 消息索引更新放在 PG 成功之后。PG 已有行、Redis 暂缺索引时，要继续比较索引任务与拉取回源结果。自研 WAL 是另一份设计；只有入口确实写入可重放介质，才能把它计入该入口的恢复范围。
+
+## 讨论
+
+- 哪条跟踪记录能把任务入队关联到真正的 PG 提交？
+- 怎样避免把客户端补发当作服务重启后恢复？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

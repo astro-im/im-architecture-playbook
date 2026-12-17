@@ -1,27 +1,37 @@
-# A group message has recipients. Its internal event has subscribers.
+# 群消息跨节点怎么批量投递，和服务内部订阅事件有何区别？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A group message has recipients. Its internal event has subscribers.](./assets/cover-16x9.jpg)
+![群消息跨节点怎么批量投递，和服务内部订阅事件有何区别？](./assets/cover-16x9.jpg)
 
-A room spans three nodes. Sending one group message may involve several cross-node requests and a separate notification to an internal service. When a user reports seeing two copies, “the event fired once” is an incomplete answer. You need to know which recipients appeared in each delivery batch and what the internal subscriber did with its own copy.
+**TL;DR** 批投按接收目标选路、分组并合并跨节点请求。内部订阅则建立副本消费路径，失败语义与原请求和接收者投递均分开。
 
-## Group recipients by the instance selected for them
+![业务批投分组与内部事件复制两条独立时序](./assets/diagram-1.png)
 
-Start with the audience for the business operation. Resolve the delivery method for each target, then collect targets that share the same selected instance. Send that instance a batch containing its portion of the audience. Suppose Ada and Ben resolve to instance A, and Cam and Dev to B. Two batches can carry four recipients. Counting inter-node sends measures the groups produced by routing. It leaves the connection lookup and delivery outcome for each person unobserved.
+## 关键路径与边界
 
-![Recipient batching and internal event-copy handling on separate paths](./assets/diagram-1.png)
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 受众集合 | 不同接收目标可指向同一个实例并一次交给该实例 | 不要把跨节点分组等同于向每台设备都成功交付 |
+| 订阅集合 | 根据注册的内部事件订阅生成副本 | 订阅方不是聊天接收者 |
+| 循环防护 | 复制事件在内部链路保留副本身份 | 同一事件不能因为被观察而重新向订阅者广播 |
 
-This arrangement reduces repeated work between nodes when recipients share an instance. It still requires downstream delivery checks. Acknowledging receipt of a batch could otherwise make the four-person example look successful even if only three people got the message.
+用两个目标实例模拟多接收方。给同一群消息注入一组可预测的目标和一个内部订阅者，用两个不同的断言记录：每个接收者的最终看到次数，以及订阅者对该事件的消费次数。随后让订阅端失败，看原请求是否保持既定结果。
 
-## Follow the copy independently
+## 可复查的验收用例
 
-An internal subscriber listens for the action that produced the event. It receives a copy to do its own work while the original request completes on its existing path. The copy carries a marker so processing it does not cause another distribution to the same subscription set. Keep an original correlation identifier for diagnosis, then record the recipient or subscriber as the destination of each individual outcome.
+1. **一组目标两种落点**。用合成成员构造两个实例，每组含多个接收者。预期跨节点调用按目标实例聚合，最终预期用户均有可核对的投递记录。
+2. **内部副本处理失败**。在测试环境给一个订阅者设置普通业务失败。预期失败仅进入该订阅路径，原请求和其他正常订阅保留各自结果。
 
-To exercise the distinction, create two test instances with several synthetic recipients on each and one internal observer. Verify the selected instance and members of each batch. Count visible deliveries per recipient and consumptions at the observer separately. Then add another observer and make one fail in a controlled way. Its failure should be visible on that subscription while the original operation and healthy observer retain their own outcomes.
+当前源码支持按实例分组，与内部事件复制是两套路径。大型群吞吐及节点掉线后的补偿量需单独压测。
 
-That test establishes which targets the router grouped and how internal copies behaved. It cannot predict throughput in a very large room or how much compensation work will accumulate when an instance goes offline. Those measurements require realistic audience placement and a separate recovery exercise.
+实现依据：ServiceRouter.java:285。
+
+## 可继续讨论的问题
+
+- 节点迁移期间已经分组的批次还能否保持每人一次？
+- 如何验证内部事件没有调用外部用户投递接口？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

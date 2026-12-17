@@ -1,27 +1,37 @@
-# Keeping a group chat intact when its permanent ID arrives
+# 临时群聊拿到正式 ID 后，类型、名称和未读怎样保住？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Keeping a group chat intact when its permanent ID arrives](./assets/cover-16x9.jpg)
+![临时群聊拿到正式 ID 后，类型、名称和未读怎样保住？](./assets/cover-16x9.jpg)
 
-Open a group and request an older page while its provisional conversation row is still on screen. The server supplies the permanent identity before the page returns. If the history callback writes to the row it captured when it started, the sidebar can end up with two entries for one group. Rename the temporary row and the race still exists in the callback.
+**TL;DR** 将临时到正式视为一次明确身份迁移，维护在途结果与已保存状态的归属。类型和名称有各自的权威来源，页面只渲染正式投影。
 
-![Routing late history responses to the permanent group conversation](./assets/diagram-1.png)
+![临时身份映射、正式会话合并、迟到响应和标题同步](./assets/diagram-1.png)
 
-## Resolve ownership at write time
+## 关键路径与边界
 
-The SDK can make a provisional row available immediately and keep a mapping to the canonical conversation once the server identifies it. The conversation type is an explicit field. Outgoing group messages use the group target. Guessing the send route from an ID prefix lets a formatting detail decide whether a message goes down the direct or group path.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 身份 | 正式 ID 与群目标归一 | 禁止由若干字符串前缀决定发送类型 |
+| 数据迁移 | 保留历史、未读、置顶和免打扰的关联 | 旧任务回调不创建第二条会话 |
+| 标题 | 服务端生成并由各用户会话同步 | 自动名不覆盖显式群名 |
 
-During the transition, associate the pending sends, stored history, unread state and preferences with the resolved row. A pin or mute setting should still belong to the same conversation. History callbacks and send acknowledgments already in flight need to resolve the mapping before they update storage. The same write must respect the account it belongs to. If someone has switched accounts during the request, the result has no business updating the newly opened account's list.
+假设甲、乙、丙依次加入同一个未命名群，三人都有独立群昵称。甲应看到「乙、丙」，乙应看到「甲、丙」。这两个不同标题对应同一群目标。先挂起旧 ID 的历史请求，等正式 ID 到达再恢复请求；分开断言本地只有一条群会话、未读未丢，以及两人各自读到服务端分配的标题。
 
-## Two different titles can identify the same group
+## 可复查的验收用例
 
-An explicit group name comes from group metadata. For an unnamed group, the server derives a stable title from each member's perspective and syncs it in that member's conversation row. Suppose Ada, Ben and Cam have distinct group nicknames. Ada could see “Ben, Cam” while Ben sees “Ada, Cam.” Both send to the same group target. Recomputing an automatic title after a membership change should advance the affected list sync. An explicit name retains precedence.
+1. **历史回包晚到**。让临时群请求等待，转正后释放历史回包。预期侧栏只有正式群会话，旧请求合并到正确身份。
+2. **两个成员重开**。使用两名测试成员观察未命名群，随后改一个昵称。预期二者分别看到自己视角的正式名称，消息与权限不混淆。
 
-Hold an older-history response until after the ID transition, then release it. Check the row count, destination type and unread state separately. Reopen the unnamed group as two members, change one nickname, and compare each resulting title with the one the server supplied for that viewer. Recording both users' titles catches errors that a single screenshot cannot reveal.
+需求记录显示相关修改已进各仓开发分支，真实双账号验收待做。
 
-The identity and naming changes are recorded on development branches. The two-account exercise is an acceptance procedure that still needs to run against a real deployment.
+实现依据：REQ-0075-群会话身份持久化与默认名称.md:42。
+
+## 可继续讨论的问题
+
+- 身份迁移和会话删除交错时，哪条规则优先？
+- 同时到达两份群标题快照，怎样避免覆盖服务端更新？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

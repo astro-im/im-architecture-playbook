@@ -1,27 +1,37 @@
-# Testing both directions of a rolling actor-cluster upgrade
+# 滚动升级时，旧节点怎样退群，新旧节点怎样互认？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Testing both directions of a rolling actor-cluster upgrade](./assets/cover-16x9.jpg)
+![滚动升级时，旧节点怎样退群，新旧节点怎样互认？](./assets/cover-16x9.jpg)
 
-The deployment platform says the old gateway has stopped. A surviving node still shows its peer as Leaving. Meanwhile the first new replica has joined successfully, but no old-version caller has sent it a business request. These are two open questions for the rollout. Has the old member left from the cluster's perspective, and can the versions that now coexist exchange useful messages?
+**TL;DR** 滚动升级验收需要集群观察侧的退出确认和跨版本消息兼容两个证据。同版本的 CBOR 往返测试只覆盖后者的起点。
 
-## Watch the departure from a surviving node
+![停入口、协调退群、混部兼容和双向回归](./assets/diagram-1.png)
 
-Stop admission at the old ingress first, so it takes on less new work. Initiate coordinated departure and observe the member transitions from another node. The two-node regression checks that the observer sees Exiting or removal. Looking up the old process on its former host cannot reveal how long a peer continued to route work toward it.
+## 关键路径与边界
 
-![Coordinated departure and a bidirectional mixed-version envelope test](./assets/diagram-1.png)
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 旧节点退群 | 观察另一个节点看到 Exiting 或 Removed | PID 消失不能证明成员列表已更新 |
+| 消息兼容 | 新旧双方发收测试信封，并核对业务字段 | 同版本解码不证明混部 |
+| 发布门槛 | 真实请求可完成、失败可观测，再扩大范围 | 不能用健康检查替代端到端验证 |
 
-Record when admission stops, when the old method references disappear from the caller's view and when outstanding requests return or reach their defined failure outcome. Keep a test request running on a surviving path. This gives the release operator both a membership observation and evidence that the remaining service can still complete work.
+建议将双节点退出测试作为持续集成的起点，追加一个混部矩阵。每行写发送版本、接收版本、请求类型、回复目标和预期状态。若改动还涉及存储变更，回退验证要同时覆盖数据读取契约。
 
-## Exercise the wire contract with two builds
+## 可复查的验收用例
 
-A same-version CBOR round trip tests whether one build can encode and decode its internal request envelope. A rolling upgrade creates two additional combinations. Send an envelope written by the old build to a new reader, and send an envelope written by the new build to an old reader. For each pair, record the method, test correlation identifier, expected reply destination and actual completion. Successful decoding alone can conceal a lost context field that leaves a caller waiting indefinitely.
+1. **异机观察退出**。让旧接入实例停止接入并正常退出，由存活节点记录其成员变化。预期旧节点状态不长期停在 Up 或 Leaving，存活路径仍可调用。
+2. **双向协议回归**。让旧构建读新构建的信封，并反向测试一次，再重跑回滚后的同一组用例。预期每组能解析规定字段并保持回复归属，任何不兼容项在放流前显现。
 
-Keep the first new cohort small while these checks run. If either direction fails, pause expansion and exercise the planned rollback. Repeat the same request and response cases after rollback, including message types that could have been produced while the builds coexisted. If the release also changes persisted data, check whether the restored build can read what was written during that interval.
+双节点退群和同版本序列化往返已有回归记录。跨版本混部与生产滚动窗口仍需按实际组合测试。
 
-Two-node departure and same-version serialization have focused regression coverage. Record mixed-version results against the exact build pair proposed for deployment. That record lets a later operator distinguish a tested rollback path from an assumption about wire compatibility or the duration of a production rolling window.
+实现依据：IMActorSystemGracefulShutdownTest.java:37。
+
+## 可继续讨论的问题
+
+- 哪些内部信封字段必须跨版本保留？
+- 怎样判断一台节点可以真正从负载池移出？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

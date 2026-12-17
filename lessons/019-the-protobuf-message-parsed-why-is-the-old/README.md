@@ -1,29 +1,33 @@
-# The Protobuf message parsed. Why is the old chat screen blank?
+# 上线后改 IM 协议怎么不把老版本 App 搞崩？Protobuf 演进与兼容性避坑
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The Protobuf message parsed. Why is the old chat screen blank?](./assets/cover-16x9.jpg)
+![上线后改 IM 协议怎么不把老版本 App 搞崩？Protobuf 演进与兼容性避坑](./assets/cover-16x9.jpg)
 
-A new client release adds a short summary to each message. Both generations can decode the updated Protobuf payload, so the schema change appears safe. Then a newly upgraded phone opens an older conversation and renders a column of empty previews. The message body survived. The new UI simply treated the missing summary as a string ready for display.
+**TL;DR**　字段号和线上的编码类型决定能否读出来，字段缺省时的动作决定老消息还能不能用。一次变更至少验证“旧写新读”和“新写旧读”。
 
-## Write down what absence means
+## 选一个有业务含义的缺省值
 
-Give the summary a fresh field number and decide what the application should do when an old producer omits it. In this example, generating a preview from the existing body preserves the original behavior. If an explicitly empty summary means something different from an absent one, choose a field representation that lets the consumer distinguish the two. A new producer should keep sending the original body while supported old clients depend on it.
+假设旧消息只有正文，新版本额外支持可选摘要。新端读旧消息时，约定以正文生成摘要；旧端读新消息时，旧正文依然要能显示。若把新摘要错误地当成请求必填项，线上的消息依然能解析，用户却可能看见空白。
 
-A field number is part of the wire contract for historical messages. Once a field is permanently removed, reserve its number and name. Reusing the number for another boolean may leave both decoders perfectly happy while silently changing what an older client displays. Similarly, an added enum value needs a sensible path through each supported reader's application code.
+对于永久删除的字段，在模式里保留其编号并审查历史版本。若链路中间还有一次解析和重新编码，给它单独留一个组合：经过该中间件后，新端关心的字段是否仍在，取决于实际运行时和转换方式。二进制直通验收不能代替这一格。
 
-![New and old Protobuf producers and consumers under test](./assets/diagram-1.png)
+![给 Protobuf 新增字段，旧读新写两个方向怎么测的原理图](./assets/diagram-1.png)
 
-## Exercise both directions with saved messages
+## 对照用例与期望结果
 
-Keep a fixture from before the change. Read it with both versions and assert the rendered body and preview. Create a fresh fixture with the new producer, feed it to the old reader and verify the original display still works. The new reader should also demonstrate the new behavior on that fixture. Between them these four combinations test a baseline, a missing field, an unfamiliar field and the new feature itself.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 旧客户端发到新服务 | 新端缺少新字段仍给出预期结果 | 检查缺省规则和原行为 |
+| 新版本发到旧端 | 旧端忽略新增字段并保留基础体验 | 检查枚举兜底以及是否有兼容响应 |
+| 经过中间重编码 | 对照目标端解码结果与重新序列化的业务字段 | 确认实际工具链的未知字段处理 |
 
-## Include the server that rewrites messages
+## 可承接的讨论
 
-Some chat records travel through a history service that decodes a message, builds a new object and serializes it again. Other deployments convert records to JSON for storage. Either path can change which fields survive for a downstream reader. Send the new fixture through the actual intermediary and reopen it with the new client. Check the summary and the original body at the destination, including after a storage round trip if that is how clients load history.
-
-Use these results to choose a rollout order and decide when it is safe for clients to rely on the new field. A parse-success metric cannot answer that product question.
+- 你的协议演进测试会覆盖缺省字段和未知枚举吗？
+- 旧包经过中间层后怎样核查未知字段处理？
+- 什么情况下要为新含义定义新字段而保留旧字段？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

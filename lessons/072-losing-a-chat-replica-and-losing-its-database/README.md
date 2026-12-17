@@ -1,31 +1,33 @@
-# Losing a chat replica and losing its database are different recovery drills
+# 停一个业务副本和失去共享数据库，各会影响谁？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Losing a chat replica and losing its database are different recovery drills](./assets/cover-16x9.jpg)
+![停一个业务副本和失去共享数据库，各会影响谁？](./assets/cover-16x9.jpg)
 
-Two message-service replicas may accept traffic in different places and still use the same PostgreSQL database. A deployment diagram with two boxes looks reassuring until you draw both arrows to that database. A useful resilience rehearsal starts by choosing which arrow, process or dependency is unavailable and which user operations rely on it.
+**TL;DR** 两个节点属于部署副本，共用一套存储会形成单独的故障域。演练覆盖实例、共享依赖各一轮，既比较影响面也核对恢复数据。
 
-![Comparing one lost replica with an unavailable shared data store](./assets/diagram-1.png)
+![业务副本与共享存储的两类故障域](./assets/diagram-1.png)
 
-## Remove one service replica from the test topology
+## 区分副本恢复和共享依赖恢复
 
-Before the exercise, identify registered instances for the specific method being tested. Send marked requests before the replica leaves, while membership and routing converge, and after the remaining replica has settled. Keep in-flight requests distinct from fresh attempts. A newly routed operation can succeed even while an earlier attempt against the departing process has an uncertain outcome.
+一条请求能否迁移取决于同一方法还有没有已注册实例，以及剩余实例能否承接原负载。两个副本都连同一套 PostgreSQL 时，切走一个实例并不能消除共享库故障。若 Redis 仍可命中，旧会话列表可能照常展示，应再选择依赖权威数据的读写样本。
 
-Observe queueing on the remaining instance and whether it can access the data it needs. Record the first stable interval of sending and receiving. A gateway may maintain an existing socket through the entire exercise while the affected method is temporarily unreachable. Measure delivery and history for the marked requests as well as the connection state.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 节点故障 | 观测角色、方法实例及在途请求 | 节点数下降并不说明共享存储损坏 |
+| 存储故障 | 观测连接与依赖业务的读写结果 | 可用缓存不能兜住全部写入语义 |
+| 恢复 | 以端到端行为和持久结果核对 | 健康信号恢复不能自动消除数据缺口 |
 
-## Restore the replica, then exercise the shared dependency
+## 如何在测试环境复核
 
-In a separate isolated run, use a test substitute that makes operations against the shared database unavailable. List which roles and methods depend on it. Try a read that requires authoritative history and a send that requires a durable write. Record cached reads separately. An old conversation list can remain visible from Redis or a local snapshot while a new history request fails.
+1. 在专用环境移出一个业务副本，记录注册列表变化、在途尝试的结果、恢复后新请求的结果及首次稳定收发时间。
+2. 还原首轮后另测共享依赖不可用。保留执行结果不明的消息标识，恢复连接后逐一读回，分别统计重复、缺失和超时后成功。
 
-A process can report healthy through parts of this interval. Capture the results of each operation and retain IDs whose execution remained uncertain when the client timed out. The database failure can affect both service replicas at once. Routing the same operation to a sibling leaves its dependency unchanged.
+## 可继续讨论的问题
 
-## Reconcile the ambiguous operations
-
-After restoring the dependency, read back each marked ID. Count missing messages, duplicates and messages that became visible after the sender's deadline. Keep the observations for the two drills separate. The first measures membership convergence and the capacity of surviving instances. The second exposes the operations that depend on common storage and the data state left by interrupted work.
-
-Record the topology and timing of each rehearsal when you run it. Recovery time and completeness are observations the exercises are designed to produce. The architecture diagram alone supplies neither.
+- 依赖不同可用区的两个副本在哪里还可能共享故障？
+- 哪些状态必须核对数据层才算恢复？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

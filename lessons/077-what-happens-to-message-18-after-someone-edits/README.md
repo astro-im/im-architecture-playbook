@@ -1,27 +1,37 @@
-# What happens to message 18 after someone edits it?
+# 消息发出去还能改？IM 编辑、撤回、引用、转发与多端删除的状态同步设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What happens to message 18 after someone edits it?](./assets/cover-16x9.jpg)
+![消息发出去还能改？IM 编辑、撤回、引用、转发与多端删除的状态同步设计](./assets/cover-16x9.jpg)
 
-Suppose message 18 says “Meet at the east gate.” Alice edits “east” to “west” while Bob's phone is offline. Another participant may already have quoted the directions or forwarded them elsewhere. To predict what Bob should see, start with the identity of the message each operation targets.
+**TL;DR** 以稳定原消息标识合并编辑和撤回，从同一会话序号轴恢复多端视图。转发产生新记录，本机清理不改变云端消息状态。
 
-![Original message IDs, edit events and references across conversations](./assets/diagram-1.png)
+![同一会话中原文、编辑事件、撤回占位与转发记录](./assets/diagram-1.png)
 
-## Replaying an edit in a direct chat
+## 关键路径与边界
 
-In the direct-message design, an edit gets the next available sequence in the conversation. This lets Bob fetch the change when he reconnects. The edit carries enough information for his SDK to find the original server message ID and replace its content. Bob still sees one bubble at the original position. The change adds no unread message. If message 18 still supplies his sidebar preview, the preview should now say “west.”
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 编辑 | 单聊以新序号事件驱动原记录更新 | 不要新增编辑气泡或额外未读 |
+| 撤回 | 保持原消息位置和撤回标记 | 旧历史重放不能把原文展示出来 |
+| 引用/转发 | 引用持有原消息关系，转发写新记录 | 一条新转发不改变原消息身份 |
 
-Recall also targets the original ID. Its result and later history both need to describe the recalled state so that a cold start renders a placeholder at the original position. An in-memory placeholder alone can disappear on refresh, revealing the old directions again. One check is to let both sides see a test message, recall it, then restart a client and locate that same ID in history.
+对照两次操作即可看出差别。先引用序号 18 的文字再发一句，检查新消息仍能关联原消息的服务端 ID。再选两条已落库消息转到另一会话，目标端应收到一条含两项的 FORWARD，原顺序保留。最后对自己发出的消息执行服务端删除，检查双方不再展示正文或撤回占位；多选删除若在第二条失败，第一条已成功的删除保留。
 
-## Following references and forwarded content
+## 可复查的验收用例
 
-A quoted reply carries a relationship to a message with a server ID. Try selecting message 18, typing a reply and triggering a send failure. The composer should retain both the text and the quote selection for the retry. A forward has a different destination and identity. Select two stored messages in order and forward them to another chat. The destination should receive one new `FORWARD` message containing both items in the selected order.
+1. **编辑后离线恢复**。A 编辑最后一条消息，B 离线再回来补同步。预期 B 的原气泡和预览呈现更新；编辑事件单独不计未读。
+2. **撤回后冷启动**。先让两端看到测试文本，再撤回并刷新其中一个端。预期同一消息的位置显示撤回且原文不恢复。
 
-A sender also has a server-side delete action. Under this product's contract, success removes the message from both participants' views without leaving a recall placeholder. When a multi-select delete succeeds for the first item and fails for the second, the first success stands. Clearing a device cache has a narrower scope and leaves the server message alone.
+编辑、删除、转发等需求的开发分支与真机验收状态不完全相同。单聊现有结果不外推到所有群和端。
 
-During acceptance, record the chat type, operation and client involved. Direct-chat recall has physical-device and cold-start evidence. Editing, forwarding and deletion have differing development and acceptance records. Bob's offline edit test and the two-item forward each need their own result before drawing conclusions about group chats or additional clients.
+实现依据：REQ-0013-单聊撤回与引用.md、REQ-0046-转发消息.md、REQ-0047-删除消息.md、REQ-0048-编辑消息.md。
+
+## 可继续讨论的问题
+
+- 如何在列表和搜索中保持同一份撤回投影？
+- 顺序颠倒的编辑与撤回应如何做回归？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

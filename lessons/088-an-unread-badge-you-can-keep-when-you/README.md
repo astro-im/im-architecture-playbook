@@ -1,33 +1,32 @@
-# An unread badge you can keep when you replace the UI
+# 换套 UI 不用重写 IM 逻辑：SDK 核心层、运行时分层与会话列表衍生计算
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![An unread badge you can keep when you replace the UI](./assets/cover-16x9.jpg)
+![换套 UI 不用重写 IM 逻辑：SDK 核心层、运行时分层与会话列表衍生计算](./assets/cover-16x9.jpg)
 
-A conversation's read cursor is 20 and its newest sequence number is 23. How many unread messages should its badge show? In the following AstroIM JavaScript SDK example, the answer is one. Subtracting the sequence numbers gives three, a plausible value that can go unnoticed until two different sidebars disagree.
+**TL;DR**　用固定消息序列检验 SDK 的会话投影，再核对 UI 对 upsert、delete 的消费。跨端架构的契约与某一版 SDK 采用的具体计数算法需要分别记录。
 
-**TL;DR** Keep one unread count per conversation in the SDK's projection. Both the sidebar and the application badge can then follow the same committed rows.
+## 一份四行夹具
 
-| Sequence | Record | Contribution to unread |
-| --- | --- | --- |
-| 21 | Text sent by the current user | 0 |
-| 22 | Text received from the other user | 1 |
-| 23 | Edit event | 0 |
+给甲会话设已读序号 20。依次写入 21 自己的文本、22 对端的文本、23 编辑事件；乙会话已有 2 条未读。按 JS 当前规则，甲为 1，两行相加应为 3。如果另一个设备把甲推进到 22，再到来的旧水位 20 不能回退，甲应归零，总数随之为 2。
 
-Sequence numbers place records in order. A badge counts a subset of those records. The SDK looks past the read cursor for countable inbound messages represented in the message store. An edit may occupy a position in that stream without giving the recipient another message to read.
+![每条会话的未读如何相加](./assets/diagram-1.png)
 
-## Derive the badge from committed rows
+JS SDK 只数已读水位之后符合条件的入站消息，总角标由各会话相加。
 
-The sidebar can get its initial rows from `listConversations` and read each row's `unreadCount`. It then consumes `conversation:updated`, replacing or removing the affected row. The application badge is the sum over current rows. A chat view may consume `MESSAGE/receive` to render a body. If the sidebar increments its own counter for every such event, it also inherits responsibility for filtering edits, recognizing the sender and handling replay.
+## 将三个入口对应起来
 
-![How per-conversation unread counts feed the application badge](./assets/diagram-1.png)
+首屏读 listConversations，各行拿 unreadCount；运行中订 conversation:updated，对同一会话做替换或移除；标读使用 markRead 的返回与提交后事件。聊天页的 MESSAGE/receive 可以提供正文，如果侧栏也逐包加一，就不得不自行辨认状态类、编辑和自己的消息。
 
-Suppose a second conversation already has two unread messages. The application total is now three. Another device reads through position 22 in the first conversation. Merge the new read position with the old by taking the larger value, then recalculate. The total falls to two. An older update carrying position 20 can arrive afterwards without reopening that message. When marking a conversation read locally, submit the visible sequence and let the committed update refresh the row.
+## 跑一次不接 UI 的回归
 
-## Run the fixture below the UI first
+用同一套固定消息和可控存储驱动核心，检查重放、较小的旧水位和首次只有摘要的会话。接着在新老 UI 各挂一次列表，比较移除某行后总数。平台适配器要替换网络、存储等能力，复用这批输入才能看出差异到底在平台层还是在投影。
 
-Drive this example with a controlled store, including the late cursor, replayed records and a new conversation represented only by a server summary. The JS implementation allows the server count to seed that last case while local message rows are absent. Run the same inputs through each sidebar, then remove the second conversation and check the total again. This separates a calculation error from a view that forgot to remove a row. A different SDK can use the same fixture to establish its behavior before promising parity.
+## 可以继续讨论的问题
+
+- 收到编辑事件为什么不能用最大序号减已读序号？
+- 首屏快照与后续事件应该由哪一层合并？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

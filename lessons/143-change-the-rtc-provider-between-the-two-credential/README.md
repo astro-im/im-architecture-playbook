@@ -1,27 +1,32 @@
-# Change the RTC provider between the two credential requests
+# 不想被单一云厂商绑死？IM 短信通道与音视频 RTC 通道的多供应商通用化抽象
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Change the RTC provider between the two credential requests](./assets/cover-16x9.jpg)
+![不想被单一云厂商绑死？IM 短信通道与音视频 RTC 通道的多供应商通用化抽象](./assets/cover-16x9.jpg)
 
-A caller joins a media room through provider A. Before the recipient answers, an administrator changes the application's default to provider B. Both devices can receive individually valid credentials and still have no way to hear each other. The important design question is which configuration applies when the second participant asks to join.
+**TL;DR**　短信通道目录描述厂商字段，RTC 签证结果决定客户端加载哪个引擎。即便配置均已保存，也需要分别验证短信投递和媒体互通。
 
-## Separate a provider's definition from the application's choice
+## 先验短信的缺省路径
 
-Consider SMS delivery first. A channel catalog describes each provider and the configuration fields it needs. The application chooses a channel and supplies its settings. Business code can request a verification message without learning each provider's template conventions. Preserve the chosen channel and the failure reason in the delivery result so that an operator can still trace a missing message.
+应用未选短信通道时，设计按内置通道的显示顺序取默认配置。可准备一个沿用旧配置结构的应用和一个显式配置新通道的应用，分别检查读出的实际类型与模板字段。请求被供应商受理后再查投递状态。配置回退的规则不能推出失败重发的策略。
 
-In the design, an application without an explicit SMS choice falls back to the built-in channel selected by display order. That channel needs working configuration of its own. Compare an application using a legacy configuration with another explicitly selecting a new channel. Inspect the resolved type and template fields. After a provider accepts a request, check the delivery result separately. Default selection alone tells you nothing about whether a failed send is retried through another provider.
+![多供应商配置切换时，如何查两端进了哪家房间示意图](./assets/diagram-1.png)
 
-![SMS channel selection and RTC credential issuance](./assets/diagram-1.png)
+## RTC 换厂商为何要检查两次签发
 
-## Put the change where it can split the call
+主叫先向服务端领凭证，客户端按返回的 channel_type 选择媒体 SDK。被叫也要为自己的身份申请一次。通话记录可保存发起时的渠道快照，签证策略文档则读取当前通道；仅凭数据库里的快照无法证明第二次签发沿用了同一厂商。
 
-For RTC, each participant requests a credential for their own identity. The server selects a provider, and the client loads the engine named by the returned `channel_type`. The call design proposes saving a snapshot of the provider at call creation. The credential design describes selecting the current configuration. A snapshot in a call record proves little unless the second issuance actually reads it.
+## 把切换放到两次签发之间
 
-Set two test applications to different providers. In the first, issue the caller's credential and join. Change that application's default, then let the recipient request a credential. Record the two channel types, compare room identities and listen in both directions. A fresh call tells you what the new default selects. A call in the second application checks whether the change leaked across tenants.
+在专用测试应用里让主叫先领证，再修改 RTC 默认通道，最后让被叫领证。只记录两端厂商类型、房间标识的一致性及双向声音结果。新建一场通话作对照。若两端收到不同通道，需由产品确定变更何时生效，再复测跨厂商行为。
 
-If a provider change is intended to take effect on the next call, each issuance for the current call must honor the same decision. The architecture documents identify the catalog, strategies and client adapters. Actual SMS delivery, an in-flight change and real media interoperability each require an observation from the provider path involved.
+**核对依据**　短信通道通用化设计-表和接口清单.md / 音视频通道通用化设计-表和接口清单.md
+
+**适合接着讨论的问题**
+
+1. RTC 的供应商切换为什么应该以一次通话为边界？
+2. 短信模板与厂商返回码如何藏在业务接口背后？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,29 +1,32 @@
-# The contact saved correctly. Why did the next screen close?
+# 用户已经离开页面，晚到的回调应该交给谁？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The contact saved correctly. Why did the next screen close?](./assets/cover-16x9.jpg)
+![用户已经离开页面，晚到的回调应该交给谁？](./assets/cover-16x9.jpg)
 
-Edit a note on Alice's contact, tap Save, then go back and open Bob. A delayed response arrives and pops the current route. Alice's note may have saved perfectly, yet the app has just closed Bob's page. Checking Flutter's `mounted` flag is insufficient when tabs keep their widgets alive. The widget can still exist after the user has moved somewhere else.
+**TL;DR**　一个 Widget 仍挂载只能说明对象存在。异步操作对账号数据的写入权限、对当前页面的更新权限、弹临时提示或导航的权限，还要核对会话、目标和可见性。
 
-**TL;DR** Let the account settle its submitted edit. Give each page visit a separate lifetime for a toast, a navigation action or a widget update.
+## 同一份返回值，分给两个消费者
 
-## Give the save and the feedback different owners
+联系人适配器代表账号处理保存结果；页面只在发起的界面仍具有对应操作上下文时显示反馈。把适配器和页面同时销毁会丢掉已提交的结果，把导航和业务回调捆在一起则可能关闭无关路由。
 
-Once the adapter submits the edit, leaving the route does not retract it. In the migrated AstroIM Flutter contact flows, the signed-in account owns the contact adapter. A result can settle the edit against Alice's record while that account is still current. The screen owns shorter-lived effects such as a success notification or popping its own route. Losing permission to show either effect should not discard a valid domain result.
+![晚到的回调能做什么](./assets/diagram-1.png)
 
-An operation captures the context at the moment the user acts. The `PageOperation` tracks the originating route, visibility and tab versions, session generation and, where appropriate, target identity. At completion, the app can decide separately whether the result applies to account state, whether the originating view may update, and whether an immediate notification or navigation is still appropriate.
+账号内的业务可以完成，页面弹提示还要核对发起时的路由及可见性版本。
 
-![Account-owned operations and the lifetime of page effects](./assets/diagram-1.png)
+## 测试可见性版本，而非只比路由名
 
-## Returning to Alice does not renew the old prompt
+用人为延迟的保存任务依次覆盖三条轨迹：切到另一个保活标签；离开又回来；打开同路由但目标改成另一个联系人。它们可能让 mounted 保持为真，甚至让路由名相同。检查旧提示未被重新授权，且前台目标与原任务相互独立。
 
-Delay the save response, leave the page and come back to the same contact. The route name and target may match once again. Its visibility version has advanced. A success toast from the earlier visit can now interrupt an entirely new edit. Repeat the experiment with another kept-alive tab and with the same route targeting Bob. Assert the original contact value, the foreground target, the navigation stack and the number of notifications independently.
+## 账号切换是更强的失效条件
 
-Switching accounts is a stronger boundary. After the session generation changes, the old result must never enter the new account's state. Even within one account, a slow list query issued before a newer write can return afterwards. Compare versions before replacing the newer contact state.
+账号世代变化后，旧结果不能写新账号的状态。列表读取也可能比接受、忽略等写入晚返回，要按版本避免旧快照覆盖新结果。可以同时观察业务对象、页面栈、通知计数，分别断言。这里覆盖 Dart 生命周期，原生连接回调与进程恢复要有自己的验证。
 
-These checks apply to the Flutter entry points that use this ownership model. Testing delayed completions in a live Dart process establishes no persistence guarantee after process death. Recovery after a restart needs an SDK and storage contract of its own.
+## 可以继续讨论的问题
+
+- 页面消失后，哪些业务回调仍应完成？
+- 如何测试离开又回到同一路由的旧通知？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

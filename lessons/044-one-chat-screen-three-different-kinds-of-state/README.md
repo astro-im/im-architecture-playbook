@@ -1,29 +1,30 @@
-# One Chat Screen, Three Different Kinds of State
+# 消息、会话和在线状态各存在哪里？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![One Chat Screen, Three Different Kinds of State](./assets/cover-16x9.jpg)
+![消息、会话和在线状态各存在哪里？](./assets/cover-16x9.jpg)
 
-Alice sends Bob a message while his desktop shows him online. Two weeks later he opens the conversation on his phone. The message is still there. The desktop connection is long gone, and the unread count may have changed several times. Each part of that screen has a different owner and a different lifetime.
+**TL;DR**　聊天历史、列表摘要、设备可达性各有自己的读取范围。即使它们在一个页面上同时出现，也不能用任意一次查询解释其余两项。下面用两台设备复查同一条演示消息。
 
-## Where the message lives
+## 从数据库读回正文
 
-Give a test message a recognizable identifier. Record the application, conversation and message sequence. On AstroIM's ordinary direct-message pull path, the authenticated user and peer determine the conversation. The PostgreSQL repository queries messages within that scope. Group history takes a separate path through the group message table and its group sequence. The reader's history permissions still apply in either case.
+先让 A 给 B 发送一条带演示标记的消息，记下应用、会话标识与序号。在普通单聊拉取路径中，服务按已认证用户和对端解析当前会话，PG 仓库再按会话范围查询正文。群聊走群消息表并按群序号排序。取到已提交行可以证明持久记录在所查范围内存在；若客户端收件箱尚无此消息，还须追踪该设备的拉取和本地应用进度。
 
-A recent message can also be available in the process's local L1 cache. Redis supports indexed reads. Since persistence can run asynchronously, a local hit proves the node saw the message at that time. Reading the committed row through an independent PostgreSQL connection establishes a different fact. If Bob still cannot see it on his phone, look at that device's pull position and whether it applied the response.
+![正文、列表和设备在线状态分别读取](./assets/diagram-1.png)
 
-![Durable history, per-user conversation lists and device reachability](./assets/diagram-1.png)
+## 换一个用户再看“同一条列表”
 
-## Whose conversation list?
+用 A、B 的身份分别读会话列表，记录各自的行和同步水位。让 A 调整置顶，再读双方的列表。预期 A 的列表可以变化，同一会话的正文序号无需跟着增加。若过滤条件只有会话标识、缺少应用和用户，很容易把另一侧看到的摘要或未读值误作 A 的结果。
 
-Alice and Bob each have a row representing this conversation in their own list. The preview, unread count and placement belong to a user's view. Have Alice pin the conversation. Query both users' lists with the appropriate application and user identity, retaining each row's sync position. Alice's list can move while the latest message sequence stays fixed. Redis can participate in allocating list positions, while the persisted conversation row carries the state a later reader can retrieve.
+## 让 B 只退出一台设备
 
-## Which device is online?
+先让 B 在两台设备上连接，再退出桌面端。记录退出事件、连接所属节点和另一台设备的状态，同时从仍获授权的客户端拉取之前的历史。能独立检查桌面连接已清理、手机仍可达、原消息能读回，就能给“B 在线”这一描述补齐设备与时间范围。路由状态可能存在传播延迟，测试应保留事件时间，不能拿一张旧截图当实时读数。
 
-Connect Bob's phone and desktop, then sign out of just the desktop. Record the desktop session, its gateway node and the time of the disconnect event. Check whether its route was cleared and whether the phone is still reachable. Routing information can take time to propagate. A screenshot taken before the disconnect cannot establish where a new delivery can go now.
+## 讨论
 
-Finally, use the authorized phone to request the original message. A history row, a list watermark and a live device route explain three independently observable outcomes. This also keeps optional archive or tracing components out of the explanation until you find them on the deployed read path.
+- PG 已能读回正文、列表还没更新时，下一次读应该带上哪个用户的水位？
+- 只断开同一账号的一台设备，如何分别验证设备级和账号级在线状态？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

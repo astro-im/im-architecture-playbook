@@ -1,29 +1,33 @@
-# Send “on my way” twice and compare the right bytes
+# 同一条 MQTT 消息如何走 TCP 和 WebSocket？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Send “on my way” twice and compare the right bytes](./assets/cover-16x9.jpg)
+![同一条 MQTT 消息如何走 TCP 和 WebSocket？](./assets/cover-16x9.jpg)
 
-A browser and a native test client each send the text “on my way” to the same conversation. The test engineer compares the captured packets and marks the test red because the bytes differ. The captures may both be correct. The useful question is which fields must agree once the receiver has removed the carrier, decoded the MQTT packet and interpreted the business payload.
+**TL;DR**　TCP 入口先给出字节流，WebSocket 入口先取二进制帧负载。后续可在 MQTT 报文及 Protobuf 对象两处对齐业务语义。
 
-## Label the bytes at the capture point
+## 给测试留两份观测记录
 
-The native client presents a TCP byte stream to the gateway's transport pipeline. Once that path has done its transport handling, the MQTT decoder reads the available application bytes. The browser reaches the WebSocket handler first. The handler adapts a binary frame's contents into bytes for the MQTT decoder. If you capture one client above that adapter and the other below it, your comparison includes an envelope only one trace contains.
+输入一条虚构的聊天文本。在浏览器侧记录握手结束、二进制帧适配完成、MQTT 解码完成；原生端从 TCP 字节到 MQTT 解码开始记录。先比较结果类型和 Topic，再比较业务对象里的接收方、文本等语义字段。
 
-Pick a trace point on either side of the browser adapter, then one after MQTT decoding on both paths. This lets you tell a missing binary payload from a packet that arrived intact and took the wrong business route.
+若 MQTT 层已得到相同方法，某一端的文本却为空，应转向所用消息类型及负载解码。相反，若一端只出现握手事件，就还没到比较业务字段的时候。不同连接自行分配的包编号可以不同，两次请求各自的回包仍须能回到原调用。
 
-![Carrier, MQTT envelope and Protobuf business payload](./assets/diagram-1.png)
+![同一条 PUBLISH 经两种承载，测试断言放在哪里的原理图](./assets/diagram-1.png)
 
-## Check routing before checking text
+## 对照用例与期望结果
 
-At the MQTT boundary, compare the packet type and topic expected for the send operation. Observe the properties required by that route. A connection may allocate its own packet identifier when the selected QoS requires one. Likewise, each business invocation needs its own correlation value so the reply can find its caller. Treat these as scoped values in the trace. Requiring identical identifiers across independent sends would test a coincidence.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| TCP 写入正常 PUBLISH | 读到 MQTT 类型、演示 Topic 和业务体 | 检查解码管道进入预期处理器 |
+| WebSocket 发送二进制帧 | 先生成字节缓冲，后出现同一类别的 MQTT 结果 | 验证 WebSocket 处理结束后与 TCP 路径汇合 |
+| 业务参数对照 | 解出来的文本与字段含义相同，外层报文编号可以不同 | 跨客户端对照应基于业务语义 |
 
-At the next boundary, the route selects the Protobuf message definition for the payload. Decode both messages and compare the intended recipient, conversation and text. If the same send route is selected but one text field is empty, check which schema the client used to encode the body and which schema the handler used to read it.
+## 可承接的讨论
 
-## Close the loop at two callers
-
-Use distinct test requests and collect both business responses. Verify each callback completes for the request that initiated it. Then change only one client's text and repeat. The common handler should see that precise field change, while both routes still decode valid publications. This small variation makes a stronger end-to-end fixture than comparing complete frame dumps. Keep the carrier configuration and SDK versions with the fixture, so future changes in framing or protocol capabilities can be investigated at the correct layer.
+- 如何从日志定位 WebSocket 适配和业务 Protobuf 解码是哪一步失败？
+- 不同客户端进同一业务处理器时用哪些字段对照？
+- 哪些 MQTT 特性需要在两个接入入口分别验？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

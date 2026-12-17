@@ -1,31 +1,37 @@
-# Three different lifetimes behind a chat composer
+# 正在输入、未发草稿和最后一条消息，各应保存在哪里？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Three different lifetimes behind a chat composer](./assets/cover-16x9.jpg)
+![正在输入、未发草稿和最后一条消息，各应保存在哪里？](./assets/cover-16x9.jpg)
 
-Type “See you at seven,” switch away from the conversation and come back. You expect to find your words waiting. The other person expects the typing indicator to disappear while you are away. And someone looking at the chat list expects its last-message preview to keep showing a message that was actually sent. Those expectations give three pieces of UI three different storage rules.
+**TL;DR** 输入提示是短时状态，草稿是按账号和会话保存的本机内容，最后消息摘要取已确认会话投影。三项没有共享写入生命周期。
 
-![Typing activity, private drafts and the confirmed conversation preview](./assets/diagram-1.png)
+![正在输入、按账号会话草稿、已确认消息摘要三种生命周期](./assets/diagram-1.png)
 
-## A signal with an expiry
+## 关键路径与边界
 
-Typing activity answers a question about this instant. In the SDK contract it travels as a state message without waiting for an acknowledgment. Receiving it starts or refreshes a short-lived indicator on the peer's device. A stop signal can dismiss it and expiry handles a missing stop, including one lost when a phone goes offline. Replaying yesterday's typing events on reconnect would make the interface report activity that nobody is performing.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 正在输入 | 收到设备状态后短时间展示 | 不持久化、不影响已读和未读 |
+| 草稿 | 本机按账号和会话保存并恢复 | 不当成已发送消息同步给对端 |
+| 消息摘要 | 受权威会话消息变更驱动 | 不要用打字提示覆盖最后一条已确认消息 |
 
-A useful test is to suppress a typing signal between two test accounts, then wait past expiry. Look at both the bubble list and the unread count. Neither should change with the appearance or disappearance of that indicator.
+在账号甲的私聊中输入「七点见」，随即切出页面。对端提示随停止事件或超时消失；重新打开甲的会话，草稿应仍是这三个字。换账号乙打开同一目标，输入框应为空。最后在甲的账号制造一次发送失败：草稿应继续保留，成功发送才清理对应的本机键。
 
-## A draft belongs to an account and a conversation
+## 可复查的验收用例
 
-The app stores unfinished text locally under the pair of identifiers. Leaving the screen and reopening the same chat should restore the text. Switch to another account on the same device and open a chat with the same target. That input field should be empty. Leave a second draft in a different conversation under the first account to check that a successful send clears only the intended key.
+1. **输入提示丢包**。授权双账号测试里抑制一个短时输入状态，并等待提示过期。预期气泡与未读不受影响，对方提示不常驻。
+2. **草稿跨账号**。在两个会话分别输入未发草稿，退出后换测试账号。预期原账号回到会话可恢复，另一个账号读不到前者内容。
 
-A failed send is an important intermediate result. Someone choosing **Send** has expressed their intent, but the app still owes them a chance to retry those words. Clear the corresponding draft after success. Until then, retain their input.
+相关功能已在开发分支，App 草稿持久化与输入提示仍须按当前真机验收边界说明。
 
-## A preview describes the conversation's messages
+实现依据：REQ-0014-APP输入中、草稿与风险提示.md:26。
 
-The sidebar takes its last-message text from the confirmed conversation snapshot. Editing or recalling the last message changes what that snapshot should show. A product can add a local draft label beside the preview without publishing the unfinished words to the peer or writing typing activity into history.
+## 可继续讨论的问题
 
-The relevant work is on a development branch. Run the loss-and-expiry case and the account-switch and send-failure cases on the app build being evaluated. Each exercise probes a different lifetime, so a successful typing demonstration leaves draft persistence and preview behavior to verify separately.
+- 草稿是否应该跨设备保存，和当前本地方案如何区分？
+- 已收到打字提示后网络断开，怎样避免 UI 长期显示？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

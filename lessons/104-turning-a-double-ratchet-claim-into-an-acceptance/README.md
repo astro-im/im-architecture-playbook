@@ -1,27 +1,37 @@
-# Turning a Double Ratchet claim into an acceptance test
+# 市面上总吹的“军用级双棘轮加密”到底指什么？拆穿营销话术，回归密码学真相
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Turning a Double Ratchet claim into an acceptance test](./assets/cover-16x9.jpg)
+![市面上总吹的“军用级双棘轮加密”到底指什么？拆穿营销话术，回归密码学真相](./assets/cover-16x9.jpg)
 
-A team evaluating a chat service gets a screenshot of an administration page full of ciphertext. The same team wants to know whether a replacement phone can read last month's conversation. The screenshot answers one narrow question about what that particular page rendered. To answer the second question, follow a particular message through its lifetime and identify which device still holds the material to open it.
+**TL;DR**　先检查服务端能看到什么，再检查设备泄露前后的密钥边界。算法名称只能说明协议构件，无法代替身份核验、设备安全和备份策略。
 
-## Follow a message with a delivery receipt
+## 三种观察位置，三组不同结果
 
-Send the same harmless test sentence once in an ordinary chat and once in a device-bound encrypted chat. Record what the authorized recipient displays, what the service stores for each conversation and what goes out through the notification channel. The recipient should see the sentence in the encrypted conversation. The relay needs routing information and ciphertext. A receipt can identify a destination and a delivery time without containing any of the words in the sentence.
+拿一条有送达回执的一对一消息作证据。网络上的旁观者看到经 TLS 保护的连接；IM 服务能读取路由需要的信息并转交正文密文；持有对应会话状态的设备才能解开正文。测试还应检查时间、对象大小、对端标识和离线提醒，其中哪些仍是对服务端可见的。
 
-Record that metadata separately. Account relationships, timing and object size can remain visible. Verify the generic offline alert used for the initial one-to-one design as its own observation. A later proposal for richer device-generated previews would need its own evidence.
+打开普通与加密会话各发送相同测试句，从自己授权的客户端、消息存储和出站通知各找一遍。在端侧应当能看到正文；对已启用的加密会话，服务端只需要处理相应的密文和元数据；离线提示按当前一期通用策略验证。设备改名、删除应用或更换手机后有什么区别，交给相应的身份与备份验收。
 
-![Message keys, key erasure and fresh material in a ratcheted session](./assets/diagram-1.png)
+![密钥演进与端侧身份](./assets/diagram-1.png)
 
-## Give past and future messages separate tests
+## 分开测前向安全及泄露后的恢复
 
-Forward secrecy depends on how a device advances its symmetric chains and erases obsolete keys. A later chain state cannot derive an earlier, erased message key. Document any skipped keys retained for out-of-order delivery, their lifetime and any readable message copies saved locally. Erasing a message key does nothing to a screenshot already in a photo library.
+| 条件 | 检查点 |
+| --- | --- |
+| 本地密钥被清理，旧消息已送达 | 已清理的旧消息密钥无法由后来持有的同一发送链状态恢复，跳过密钥及缓存另查。 |
+| 端曾经被侵入，之后恢复可信 | 检查双方是否处理了注入新材料的棘轮交换，并明确攻击者是否还持有持续访问权限。 |
+| 重新安装后遇到新的对端身份材料 | 检查会话能否展示身份变化、要求核验，并按既定策略决定是否继续建立会话。 |
+| 加密正文被另存为明文截图、日志或备份 | 分别核对可见主体、留存位置和权限，协议验收无法推导这些外部副本的保护结果。 |
 
-Post-compromise recovery has different preconditions. The device must become trustworthy again and the parties must process a ratchet exchange that introduces fresh secret material. Record when that happened before making a claim about later messages. Continuing access to an endpoint changes the result. So does trusting a new peer identity without the required verification after a reinstall.
+对称棘轮烧掉旧消息密钥的能力，和新 DH 材料支持未来恢复的能力，需要分别写进验收结论。设备持续遭控制、用户把明文复制出去或身份校验失效时，报告应按实际条件说明。星轨一期材料覆盖设备粒度的单聊加密和服务端职责；多端备份与元数据保留另看上线范围。
 
-Use one old test message and one new one to document each observer's access before and after a device reset. Track the identity verification step, the handling of retained keys and the recovery dependency. AstroIM's phase-one material covers device-level one-to-one encryption and the relay's role. Cross-device backups, retention of routing metadata and protection of external plaintext copies each require separate evidence. Those observations give a reviewer concrete answers to the questions a phrase like “military-grade” leaves open.
+**核对依据**　《双棘轮密码学与营销用语研究》《端到端加密模块设计》《一期单聊端到端加密技术评审稿》。
+
+**适合接着讨论的问题**
+
+1. 双棘轮的前向安全和泄露后恢复分别应收集什么证明？
+2. 做端到端加密评审时，通知、备份和元数据如何拆成可测项目？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

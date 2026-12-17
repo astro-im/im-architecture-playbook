@@ -1,29 +1,33 @@
-# What a socket close can tell you about a disconnect
+# IM 连接为什么莫名其妙断了？DISCONNECT 归因体系与统一连接关闭状态机
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What a socket close can tell you about a disconnect](./assets/cover-16x9.jpg)
+![IM 连接为什么莫名其妙断了？DISCONNECT 归因体系与统一连接关闭状态机](./assets/cover-16x9.jpg)
 
-A reviewer taps Sign out and gets a “network disconnected” banner. A different user sees the same banner when a gateway's heartbeat timer expires. Both clients observed their transports close. Only one had an explicit user instruction to end the session. A single disconnect counter hides the difference and gives the reconnect scheduler too little information to act on.
+**TL;DR**　把客户端观察到的报文、服务端的主动关闭事件及底层通道关闭排进同一时间线。只有通道关闭时，触发者仍可能未知。
 
-## Record the first event each side actually saw
+## 一次掉线至少有两个观察者
 
-On the client, a sign-out action can be recorded before any attempt to send an MQTT DISCONNECT. The gateway may observe the protocol message, decide to release the session and then see its transport close callback. These events describe one connection ending. Associate them with a connection identifier and local event order so a delayed callback cannot accidentally land in a newly opened connection's history.
+做三次独立对照：用户主动退出、服务端按受控流程关闭、测试设备临时离线。每次给两端记录配对的连接标记和顺序号，以免设备刚重连时把上一条通道的关闭回调误配给新连接。
 
-When the gateway owns the decision, it may record a heartbeat deadline, close initiation and resource release while the phone sees only end of stream. Pair those observations to explain why the gateway closed. If you only have the phone trace, “transport ended, initiator unknown” is an accurate finding. Even a server that tries to send a reason code may lose the connection before the client receives it.
+服务端若先记录超时判定及统一关闭场景，随后客户端记录传输结束，可以支持“服务端因超时主动关闭”。设备离线只剩超时或传输回调时，把未观察到的 DISCONNECT 留空。客户端是否安排重试要查这一会话的关闭策略，不能用重试结果倒推出关闭原因。
 
-![Disconnect evidence, unified cleanup and reconnect policy](./assets/diagram-1.png)
+![同样是 DISCONNECT，怎么从时间线还原是谁先关的原理图](./assets/diagram-1.png)
 
-## Give teardown a single owner
+## 对照用例与期望结果
 
-A read timeout and a transport callback can arrive moments apart. Route both through a close path that records the first accepted trigger, releases connection resources once and records subsequent events as consequences. Count one ended connection. Retain whether a DISCONNECT was sent or observed, since a clean protocol exchange answers a different question from a local close decision.
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 测试用户主动退出 | 客户端动作、协议关闭及服务端清理可按时间串联 | 主动且有机会完整握手关闭 |
+| 服务端心跳等待结束 | 服务端记录超时及连接清理，客户端记录随后传输结束 | 可以归到心跳超时 |
+| 链路临时中断 | 可能缺失 DISCONNECT，仍有传输结束与重连轨迹 | 保留信息缺口并单独观察恢复 |
 
-Once cleanup has an owner, the session coordinator can apply policy. Explicit sign-out leaves the account closed until a subsequent user action. A transient interruption can permit recovery. A reconnect attempt is a decision made with the available evidence. Its presence cannot establish what caused the preceding failure.
+## 可承接的讨论
 
-## Compare three controlled timelines
-
-Sign out normally, expire a gateway heartbeat under controlled conditions and briefly take a test device offline. For each case, line up the initiating action if known, observed MQTT packets, transport callbacks, cleanup count and decision about retry. The result should account for all three sessions, including any gaps in the evidence. That makes a “network disconnected” report actionable even when only one side witnessed the original event.
+- 分析断连时哪一条事件能证明谁主动关闭？
+- 没有 MQTT 断连事件时如何保留归因证据？
+- 哪些断连原因应该阻止旧会话自动重连？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

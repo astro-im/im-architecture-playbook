@@ -1,27 +1,38 @@
-# What can a message write pipeline actually report?
+# 把零散写库收口成一条流水线：IM 统一消息写入管道架构设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What can a message write pipeline actually report?](./assets/cover-16x9.jpg)
+![把零散写库收口成一条流水线：IM 统一消息写入管道架构设计](./assets/cover-16x9.jpg)
 
-An operator searching for a missing chat message has a sender receipt and a conversation sequence number. PostgreSQL has no matching row yet. Where should the investigation start? In AstroIM, the answer depends on which entry point handled the send. Two paths use local storage and a background writer, but put the sender receipt on different sides of task submission.
+**TL;DR**　共享写入管道的返回对象把 `ackSent` 和 `persistEnqueued` 分开。前者记录回执发送结果，后者记录是否入队。二者都不能单独回答数据库里有没有这条消息。
 
-## Read the result as several observations
+## 按方法调用还原一次正常写入
 
-In the default write pipeline, the domain policy validates the message, resolves and normalizes the target, and supplies the information needed to assign a server message ID and a sequence. The enriched message goes to the local L1 store. The pipeline then attempts the sender acknowledgment, submits the persistence work when required, and returns a write result. Downstream forwarding can use the enriched message without allocating a second identity for the same send.
+`DefaultWritePipeline.write` 先从上下文取得消息，请业务策略校验，再解析并归一化目标。拿到服务端编号和序号后，管道把这些字段补进消息，调用 `saveToL1`。此后依次尝试发回执、提交持久化任务，组装 `WriteResult` 返回给调用方。依赖这个接口的处理器接下来可以从 `enriched` 取出完成编号的消息，再选转发策略。
 
-Two fields expose a distinction that a single success flag would erase. `ackSent` describes the acknowledgment operation. `persistEnqueued` describes queue admission. An approved skip can leave the latter false. An admission error deserves different handling even if someone looking at a chart would label both outcomes “not queued.” A database commit and a subsequent Redis index update, when configured, each require evidence from their own component.
+![写入结果从公共编排回到业务投递](./assets/diagram-1.png)
 
-![Validation, message identity and the acknowledgment point in a shared pipeline](./assets/diagram-1.png)
+调用者有一个容易漏掉的选择。它可以通过结果中的服务端编号串联后续事件，也可以通过会话序号确定历史位置。把两者合并为一个“成功 ID”，排查时就无法区分某条消息保存在什么位置、这一次确认走到了哪一步。
 
-## Put a pause where the queue accepts work
+## 分三组输入检查返回契约
 
-Use a normal message with persistence enabled and give the test queue a gate. After local storage succeeds, hold the queue admission call. At this point an observer can check the acknowledgment attempt, even though the write result has yet to return. Release the gate, capture the two fields, and look up the server message ID after the background worker finishes. Record the sequence separately so the same row can be checked through conversation history.
+| 测试输入 | 在共享管道观察什么 | 还需另外核对 |
+| --- | --- | --- |
+| 业务策略拒绝一条格式正确的消息 | 校验抛出后，没有调用本地保存与入队方法 | 外层怎样将原因交给发送者 |
+| 允许回执且要求持久化的普通消息 | 校验本地保存、回执、入队的调用次序，读取两个结果字段 | 消费线程完成写库后，以服务端编号查行 |
+| 约定跳过持久化的消息 | 入队步骤返回 false | 与入队异常日志区分，避免把主动跳过统计成失败 |
 
-Now send a well-formed message that fails domain validation. The local store and queue should receive zero calls for its ID. Finally, send an allowed message whose policy deliberately skips persistence and check that monitoring can tell it apart from queue failure.
+入队过程可能因背压而阻塞。给策略装一个可控的等待点，分别记下回执调用、入队返回的时刻，可以测出这段等待落在哪一步。验收时不用假设所有任务都跑得比回包慢。
 
-The group send service provides a useful comparison. Its own method saves locally and submits the asynchronous database task before optionally acknowledging. When a sender reports a missing message, recording the entry point alongside the ID lets an operator distinguish “already acknowledged, still trying to enqueue” from “submitted, waiting for the worker.” Neither observation requires guessing how fast the database happened to be that day.
+## 群入口是一个现成的对照
+
+`GroupMessageService` 自行调用本地仓储，再调用异步写库入口，随后按需回执。它和默认管道使用相似的“消息已编号”“缓存已保存”等词，却有不同的回执位置。抽象接口时，公共字段可以复用，每个入口应该注明由哪一个调用兑现其语义。
+
+**可承接的问题**
+
+- 哪些指标可以把主动略过持久化和队列接收失败分开？
+- 共用一个写入结果时，怎样保留每个业务的回执时点？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

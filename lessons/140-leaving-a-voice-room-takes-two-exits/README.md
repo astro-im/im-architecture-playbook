@@ -1,27 +1,32 @@
-# Leaving a voice room takes two exits
+# 类 Discord 实时语音房怎么设计？房间信令状态机、画面共享与全员静音控制
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Leaving a voice room takes two exits](./assets/cover-16x9.jpg)
+![类 Discord 实时语音房怎么设计？房间信令状态机、画面共享与全员静音控制](./assets/cover-16x9.jpg)
 
-A member confirms a voice-room invitation. Their name appears in the channel, but the media provider rejects the join. Another member backs out to the community page and keeps listening. The first name should disappear. The second still belongs on the roster. A single flag derived from the current screen cannot distinguish these outcomes.
+**TL;DR**　用户能留在频道名单、能收听、能发言，是三个可独立变化的状态。厂商房间加入失败后，先前登记成功的社群频道也得退出。
 
-## Track the actions that actually succeeded
+## 为每个成功的进入动作保留退出动作
 
-In AstroIM, confirmation starts the join sequence. The client calls `enterChannel`, obtains RTC credentials for that channel, then uses the returned channel type to select a provider and join its media room. Cancelling before confirmation should leave the channel untouched. If the credential request or provider join fails after registration, undo the registration. Otherwise the next participant sees someone in the roster who never connected.
+确认前不应调用 enterChannel。确认后用频道 ID 领凭证，再按返回的渠道类型进入媒体房。假如频道加入成功、厂商房间拒绝了凭证，清理的是已进入的频道。只有在真正离房时，才先释放媒体再离开频道。返回社群页面只是最小化，仍可收听。
 
-Once inside, listening and speaking have different prerequisites. A user can deny microphone permission and remain in the room as a listener. Registering them as a speaker requires a usable audio track. A participant who returns to the community page can keep the session minimized. Explicit Leave has a stronger contract. It releases the provider session and local media before calling `leaveChannel`.
+![社群语音房的回滚应该退到哪一层示意图](./assets/diagram-1.png)
 
-![Community channel membership and the media room](./assets/diagram-1.png)
+## 治理动作另验权限
 
-## Give moderation a precise scope
+画面、静音他人属于已确认权限模型但尚未开工的设计。频道覆盖优先于社群身份，禁言只能作用于低优先级成员。给测试账号各设一个同级、一个低优先级目标，并记下目标原先是否开麦，才能验证解除后该恢复哪种状态。
 
-The proposed screen-sharing feature requires the user to choose a window or a screen. The planned host mute uses the community moderation permission, with channel overrides taking precedence over community roles. A host may mute members below their priority. A peer at the same priority remains eligible to speak. The client also needs to remember whether a member had already switched their own microphone off. Lifting a moderator's restriction should preserve that choice.
+## 从观察值判断故障
 
-A short room test can expose several different defects. Cancel before confirmation and count channel registrations. Force a provider join failure after registration and inspect the roster. Join successfully, navigate back, listen, then explicitly leave and inspect both the microphone and channel membership. Use two participants when checking that audio actually crossed the network.
+把测试分成确认前取消、厂商拒绝入房、正常收听后离开三次。各记录频道进入次数、名单是否仍有自己、媒体是否释放。Web 组件覆盖取消与回滚，三个实际厂商的双端听说仍待联调；测试名单变化不能证明对方听见了声音。
 
-Web component tests cover cancellation, rollback, late microphone results and exit. Two-party audio on all three providers still needs verification. Screen sharing and host controls have an agreed permission design and await implementation. Tests for those controls should include a peer, a lower-priority member and a member who had muted themselves before the moderator intervened.
+**核对依据**　REQ-0049-语音房.md / REQ-0061-语音房画面和静音他人.md
+
+**适合接着讨论的问题**
+
+1. 实时语音房为什么要分别维护业务频道和厂商房间？
+2. 全员静音需要检查哪些客户端状态？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

@@ -1,27 +1,37 @@
-# A Pekko member joined the second site. Why are clients still using the first?
+# 跨机房与公网部署 Actor 集群踩坑记：Pekko 集群通信与成员事件订阅
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A Pekko member joined the second site. Why are clients still using the first?](./assets/cover-16x9.jpg)
+![跨机房与公网部署 Actor 集群踩坑记：Pekko 集群通信与成员事件订阅](./assets/cover-16x9.jpg)
 
-The second site's gateway appears in the cluster member list. A client refreshes its connection settings and gets the first site's endpoint again. Both observations can be correct. The cluster knows about a process, the service registry knows which actors accept a method, and the client directory knows which public entry points it can advertise. Those three records can change at different times.
+**TL;DR** 跨机房的排查轴是成员可见性、RPC 方法就绪及接入快照三个时刻。它们使用的身份和数据源不同，最终各查一项，才能判断是网络、注册还是目录延迟。
 
-## Who needs to reach this address?
+![成员事件如何分别触发方法路由与接入快照更新](./assets/diagram-1.png)
 
-Start with the listener, the address the process binds locally. Peers use the advertised cluster address to establish inter-node communication. A client follows an endpoint published by the navigation service. A container might bind on all its interfaces, advertise a private hostname across a routed link and serve external clients through a public entry point. Copying one string into all three settings can give the operator a working local connection and leave remote peers unable to reach their destination.
+## 关键路径与边界
 
-![Membership, method discovery and endpoint directory refresh](./assets/diagram-1.png)
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 成员上下线 | 初始快照和后续成员通知驱动刷新 | 收到事件的时序不是业务路由就绪证据 |
+| 方法实例 | 用 Receptionist 返回的 Actor 引用更新方法集合 | 不要从节点 host 和 port 构造业务实例 |
+| 外部接入 | 导航读取有效接入端点配置，周期对账 | 集群宣告地址不会自动成为客户端入口 |
 
-Check the advertised address from each peer's network vantage point. A successful local check only exercises the path available to that host. For a business request, inspect the actor references returned for its method by Pekko Receptionist. A member address supplies no evidence about which business method the process has registered.
+在两节点环境记一张时间表：入群可见、指定方法可调用、导航快照含新入口。节点无法到达时把事件与路由表现分别记下来，允许短时间观察差。成员方案中根据不可达事件提前摘除方法实例属于后续波次。
 
-## Observe the three clocks
+## 可复查的验收用例
 
-When a subscriber starts, the initial membership snapshot includes nodes that were already Up before subscription. Later events describe changes. For navigation, a membership change prompts a directory refresh. Startup also reads a directory snapshot, and periodic reconciliation handles changes that have no matching membership event.
+1. **节点加入**。在隔离环境启动新的接入实例，依次读成员、请求一个已注册的无副作用方法，再读接入目录。预期三项结果各有证据，能够指出哪一项最晚就绪。
+2. **只改接入配置**。保持成员身份不变，更新演示接入项，等待一次对账并读取快照。预期成员集合保持相同，目录最终以新值为准。
 
-Use two test nodes and record when the new member first becomes visible, when a harmless method on the intended instance first replies, and when the navigation snapshot first publishes the new entry point. Preserve all three timestamps. The gap between them identifies which owner to investigate when an application keeps returning to the old site.
+现有资料支持成员订阅与导航目录刷新。异地网络延迟、全链路容灾和跨机房发布风险须单独演练。
 
-Then change only a test endpoint in the directory configuration. Hold membership constant and read the snapshot after reconciliation. The new value should appear even though there was no join or leave to prompt a refresh. These checks exercise membership subscription and directory convergence. Inter-site latency, recovery after a site outage and the safety of a cross-site rollout each require a separate exercise.
+实现依据：公网节点集群通信方案.md、Pekko集群配置指南.md、集群成员事件订阅技术方案.md。
+
+## 可继续讨论的问题
+
+- 节点仍处于不可达状态时，修改目录有意义吗？
+- 怎样判断旧接入项残留是事件漏了，还是还没到周期对账？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

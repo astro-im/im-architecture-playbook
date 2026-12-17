@@ -1,27 +1,32 @@
-# Why the attachment's URL can exist before the attachment does
+# 聊天附件为什么不通过 IM 长连接传？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Why the attachment's URL can exist before the attachment does](./assets/cover-16x9.jpg)
+![聊天附件为什么不通过 IM 长连接传？](./assets/cover-16x9.jpg)
 
-Disconnect a sender just after the file service returns upload instructions. Their client may already hold a perfectly plausible file URL. If it posts that URL in the conversation now, the recipient can get a message pointing at an object that nobody ever uploaded. The moment the sender learns an address and the moment that address becomes useful are different events.
+**TL;DR**　准备上传的响应已经可以带有 file_url。只有对象存储确认接收字节后，客户端才应把这个引用提交给聊天服务。
 
-## Three responses, two services and an object store
+## 分清两个地址的用途
 
-AstroIM's file module accepts `FILE/prepareUpload`. The client describes the intended use, filename and type. The service validates these inputs and picks the storage provider for the application. Its response can include an upload endpoint, an HTTP method, required form fields or headers and an expiry time. It can also contain the file reference that will eventually belong in a chat message.
+prepareUpload 根据应用的存储配置和业务场景选 Provider，响应可含上传地址、HTTP 方法、表单或请求头及有效期，另有用于引用对象的文件地址。临时上传参数只交给实际上传端，不应放进给会话成员看的消息。
 
-Only the uploading client needs the temporary parameters. It uses them to send the bytes straight to object storage. The chat broker can continue handling signaling and message traffic without forwarding the entire attachment. Keep the upload instructions out of the conversation. After the storage write succeeds, submit the attachment reference and its business metadata to the chat service.
+![附件上传接口回了地址，什么时候可以发送聊天消息示意图](./assets/diagram-1.png)
 
-![Preparing a direct upload and submitting the resulting message](./assets/diagram-1.png)
+## 一个附件分三次记结果
 
-## Let the failure determine the retry
+发送侧分别记录准备成功、对象写入完成和聊天提交结果。预签成功就断网，对方不应收到指向不存在对象的气泡。直传成功后丢失聊天回执，则检查该次消息是否入库，再决定是否复用同一引用发起重试。
 
-Suppose the prepared parameters expire while the user waits for a connection. Prepare the upload again. Suppose instead the object write succeeds and the client loses the chat acknowledgement. Retain the confirmed reference and check whether the original message was committed. Starting the entire flow again could create another object. Blindly repeating only the final submission could create another visible bubble.
+## 验收不要停在进度条
 
-Test these outcomes with a small file of known contents. Interrupt the transfer before storage confirms success and check that the receiver sees no bubble. Restore connectivity, upload the same file, then interrupt the message response. Inspect the stored message and object before retrying. Finally, have the recipient open the attachment and compare its bytes. A sender's full progress bar gives no evidence about the recipient's read permission.
+准备一个内容固定的小文件，让收件端实际打开并比对字节。再让短时上传参数在传输前过期，观察是否重新准备、是否重复发气泡。文件模块文档给出了直传协议，孤立对象的清理周期和失败后的补偿仍取决于具体部署。
 
-The file module documents the direct-upload protocol. Object retention, handling an uploaded file with no committed message, and the time allowed to recover it depend on deployment policy. A failed chat submission is a particularly useful case for verifying those choices because there may be a perfectly healthy object to account for.
+**核对依据**　文件模块完整文档.md:269
+
+**适合接着讨论的问题**
+
+1. IM 长连接为什么不适合承担大附件字节流量？
+2. 对象上传成功、消息提交失败时客户端应记住什么？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

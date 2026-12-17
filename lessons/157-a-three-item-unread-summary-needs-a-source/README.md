@@ -1,27 +1,33 @@
-# A three-item unread summary needs a source for every decision
+# 几百条未读怎么变成带原文出处的三条摘要？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A three-item unread summary needs a source for every decision](./assets/cover-16x9.jpg)
+![几百条未读怎么变成带原文出处的三条摘要？](./assets/cover-16x9.jpg)
 
-“Can we ship on Friday?” appears early in a long release discussion. Several hours later the release owner writes, “Move it to next week.” A colleague coming back to hundreds of unread messages sees a summary saying “Friday release.” The sentence is short, grammatical and built from words that people actually used. It is also the wrong decision.
+**TL;DR**　这是一项待验证的摘要方案。每条事实应能定位出处、重查权限，信息不足时允许返回空列表。
 
-AstroIM's unread-summary proposal makes the source of a decision part of the output. It is a product design awaiting implementation and validation. The release conversation is a way to specify what a correct result would look like before choosing a model or a scoring system.
+## 给摘要条目定义可追溯契约
 
-## Freeze the unread interval
+产品方案建议从未读区间按需提取决定、待办、提及等条目。一个可测试的输出可包含条目类型、简述、来源消息标识；推测不应以已确认决定的标签交付。输入为空或证据不足时允许返回空列表。
 
-When a reader asks for a summary, identify the user, conversation and unread range for this request. Classify the visible evidence within that range. A question, a guess, a decision, an assigned task and a direct mention can each matter to the reader, but they carry different commitments. A summary item could consist of its type, a short description and the message identifier that supports it.
+![带原文出处的未读摘要](./assets/diagram-1.png)
 
-In the release example, the decision points to the owner's later message. The earlier question can supply context if needed. A layout with three slots should happily display one decision. A conversation containing only small talk can yield zero decisions. Filling empty slots by turning suggestions into commitments makes the summary less reliable with every added line.
+## 重放一次“先更正、后撤回”
 
-![Unread summary entries linked to the messages that support them](./assets/diagram-1.png)
+构造最小反例：先问周五能否上线，随后确定改到下周，再撤回其中一条。逐次核对条目的措辞、所指原文以及原文撤回后的展示。对于端到端加密而当前无法读取的内容，任何由旧缓存生成的摘要同样要受可见性限制。以上是验证方案。
 
-## Test what happens when the evidence disappears
+| 验证动作 | 观察结果或验收条件 |
+|---|---|
+| 先提议周五上线，后确认改期 | 验收应确认决定指向改期原话，未将提议标成定论。 |
+| 撤销对决定消息的访问权限 | 验收时条目正文与原文入口都须反映权限变化。 |
 
-Ask someone who missed the discussion to read the item, open its source and repeat the final arrangement. Record whether an error concerned the fact, its author or the order of events. Now withdraw the deciding message, or remove this reader's access to it. Revisit both the summary and the source. Disabling the link while leaving “Move it to next week” in the preview still discloses the withdrawn content. The visible item itself must reflect the new state.
+依据《ASTROTALK_AI_PRODUCT_STRATEGY》。
 
-A cached summary poses the same problem if the reader can no longer decrypt the underlying material. Check visibility when displaying the digest and again when resolving its source. Those are two distinct opportunities for access to have changed. A meaningful acceptance result would establish that the reader found the right decision while entitled to it, then lost access to its substance through both surfaces when that entitlement changed.
+## 可继续讨论的问题
+
+- 为什么跳转失败时还要处理摘要中已经显示的文字？
+- 内容不足时怎样让模型少写一条？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

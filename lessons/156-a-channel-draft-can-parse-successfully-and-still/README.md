@@ -1,25 +1,33 @@
-# A channel draft can parse successfully and still be impossible to create
+# 模型要创建频道草案，怎样把自然语言变成可校验的结构？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A channel draft can parse successfully and still be impossible to create](./assets/cover-16x9.jpg)
+![模型要创建频道草案，怎样把自然语言变成可校验的结构？](./assets/cover-16x9.jpg)
 
-Ask an assistant to organize a reading community and it might answer, “Everything is ready,” followed by a proposed list of groups and channels. At that instant an administrator has received a suggestion. The user still needs to know which names were recognized, whether the proposal is valid and what will happen if they accept it.
+**TL;DR**　提取候选、校验字段、确认写入是三次不同的状态变化。
 
-## Extract a candidate before interpreting it
+## 结构化草案要通过三类检查
 
-AstroIM's `UniverseBootstrapSkill` assembles a single-task request for a community draft. Its extractor first looks for a fenced JSON block. That lets a model put a friendly introduction above the object without making the introduction part of the data. If there is no suitable fence, the extractor also accepts the entire trimmed response when it begins and ends with braces. Empty input or ordinary explanatory prose produces an empty candidate.
+提取器专门把围栏 JSON 或整段花括号文本取出来。提取成功只说明获得候选字符串；解析器负责语法，业务规则负责必需字段、名称冲突和当前用户权限。三层分别返回可识别的问题，前端才能把错误指到具体字段。
 
-The output of that step is a string. Even a response enclosed in matching outer braces can contain invalid JSON. A strict parser can distinguish invalid syntax from an object that can be inspected. Field validation can then distinguish a missing channel name from a value with the wrong type. An object containing two channels with the same name introduces yet another question. The product needs a conflict policy that an administrator can see and act on.
+![频道草案结构校验](./assets/diagram-1.png)
 
-![Candidate extraction, validation and review of a channel draft](./assets/diagram-1.png)
+## 预览通过后，写入时权限可能已经改变
 
-## Put three replies through one entry point
+把草案确认和实际创建做成独立交互。准备一个合法草案和一个语法正常但缺名称的草案。在预览前失败与在确认时权限失效分别处理；两者应有不同原因，但失败路径都不应产生正式频道。
 
-First, offer a fenced object with a community name, a group and a named channel. The extractor should return the object text for parsing, validation and eventual preview. Second, offer just “I suggest a weekly reading room.” An empty candidate gives the interface a reason to ask for a structured proposal. Third, supply a syntactically valid object with a channel entry missing its name. Extraction and parsing can both succeed. The preview flow should explain which field needs a value before the user can create anything.
+| 验证动作 | 观察结果或验收条件 |
+|---|---|
+| 输入一段说明，再输入围栏中的合法对象 | 前者提取为空，后者可提取出候选对象。 |
+| 输入语法正确但缺字段的对象 | 提取器仍可返回字符串；建议的业务校验应拦在创建之前。 |
 
-A successful preview is still a read of a proposed layout. Make creation a distinct operation, using the application's existing authorization and confirmation path. Imagine the administrator loses the relevant permission after reviewing the preview. The write must check current authority before inserting a channel, and the interface should explain that a permission changed. That outcome calls for different feedback from a missing name. The extractor's behavior is visible in the skill. Strict validation, conflict handling and the permission-change scenario are checks for the larger creation workflow.
+依据《UniverseBootstrapSkill》。
+
+## 可继续讨论的问题
+
+- 为什么首尾是花括号仍然不能直接接受草案？
+- 模型草案与正式创建之间应该由谁做权限检查？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

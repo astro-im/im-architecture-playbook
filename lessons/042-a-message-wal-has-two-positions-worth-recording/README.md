@@ -1,27 +1,32 @@
-# A Message WAL Has Two Positions Worth Recording
+# 高吞吐 IM 消息防丢的最后一道墙：WAL 预写日志持久化引擎设计
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![A Message WAL Has Two Positions Worth Recording](./assets/cover-16x9.jpg)
+![高吞吐 IM 消息防丢的最后一道墙：WAL 预写日志持久化引擎设计](./assets/cover-16x9.jpg)
 
-A worker commits message M17 to PostgreSQL and exits one instruction before saving its progress. When the replacement worker starts, it finds M17 in the log again. That second delivery is an ordinary consequence of keeping the database write and the checkpoint separate. A recovery design needs to say what happens to M17 on both passes.
+**TL;DR**　业务 WAL 方案分别保存消息记录和消费进度。最容易漏验的时刻是数据库已经接受记录、消费位置尚未保存。此时重启会再次交付同一条记录，数据库写入器必须能识别原来的业务身份。
 
-AstroIM's shared message engine already queues work asynchronously and writes batches to PostgreSQL. Its application-level write-ahead log (WAL) is a separate design for retaining pending work across a process restart. PostgreSQL's own WAL covers changes submitted to PostgreSQL. A message waiting in an application queue has yet to reach that point.
+## 先约定什么叫“写成功”
 
-## Follow M17 across the flush
+以演示消息 M17 为例，追加日志得到一个文件偏移。操作系统接受了写入、文件达到约定的同步点、PostgreSQL 提交 M17，分别记三个时刻。方案允许按批次同步，若调用方拿到成功是在批次完成之前，就不能把这次返回解释为该记录已经刷盘。观察上层回执时，要指明它等待哪个结果。
 
-The proposed log record contains a stable business identifier and enough information to perform the write. Appending it gives the writer a log position. An operating system accepting those bytes and a batch reaching its specified disk synchronization point are separate observations. Batching spreads the cost of a flush over several messages. It also leaves records waiting for the batch. Document which event the sender's acknowledgment waits for and trace it against M17's position.
+![WAL 追加、消费与检查点时序](./assets/diagram-1.png)
 
-![Proposed application WAL, batched flush and consumer checkpoint](./assets/diagram-1.png)
+## 把故障放在检查点前后
 
-For a restart drill, stop a test process after synchronization and before the database write. Reopen the same readable storage, record the position selected by the new consumer, and look for M17 there. Verify the eventual committed row through a separate database connection. Keep the failure model in the report. A successful restart with an intact disk says little about losing that disk.
+让独立测试消费者读到 M17。在日志已同步、数据库还没有记录时停止应用，再从同一块可读介质恢复；核对恢复位置、读出的业务标识和最终入库行。第二次把停止点移到数据库已提交、检查点尚未保存的位置。新消费者还会读到 M17；它需要按同一业务标识处理既有行，另外核对索引或回调有没有产生两份副作用。
 
-## Inspect the second delivery
+只查表里有一行会漏掉一次错误分类。如果冲突来自不同业务对象占了同一唯一键，把所有冲突都当作原消息成功会掩盖问题。验收应比对原身份和关键字段，并记录何时允许推进消费位置。
 
-Move the interruption to the window after commit and before checkpoint. On replay, a uniqueness constraint might report an existing key. Compare the stored identity and relevant contents with M17 before treating the conflict as an already completed write. A different message colliding on that key needs investigation. Check any downstream index and callback for duplicate effects as well.
+## 失败条目怎样找回来
 
-Track both the last synchronized log position and the last position accounted for by the consumer. If the checkpoint advances past a failed entry, its identifier, retry status and eventual disposition should remain discoverable. Watch the gap between positions while PostgreSQL is unavailable, alongside free log space. That evidence informs the policy for admitting more writes near capacity. Claims about a deployed sender's durability or latency require evidence from its actual acknowledgment path and storage configuration.
+设计另设失败记录与重试。观察检查点前进时，还要抽查同区间内失败记录是否留下可检索的身份、重试状态和最终处置。磁盘整体损坏超出了单机日志演练的故障范围。这些是对《WAL消息持久化技术方案》的验收条件，现行消息入口是否启用它仍需独立的接线和运行证据。
+
+## 讨论
+
+- 一次数据库主键冲突需要哪些证据才能判定为安全重放？
+- 如果检查点已经跨过失败批次，用什么核对补录是否完成？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

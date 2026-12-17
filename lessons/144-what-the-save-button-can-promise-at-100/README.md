@@ -1,27 +1,32 @@
-# What the Save button can promise at 100 percent
+# 聊天文件下载完了，为什么还不能提示“已保存”？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![What the Save button can promise at 100 percent](./assets/cover-16x9.jpg)
+![聊天文件下载完了，为什么还不能提示“已保存”？](./assets/cover-16x9.jpg)
 
-Download an attachment, wait for the progress bar to fill, then press Cancel in the system's save dialog. At what point should the chat have displayed “Saved”? The user left without choosing a destination. Reporting success as soon as the network request completed would send them searching for a file they never put anywhere.
+**TL;DR**　用户可以在下载完成后取消系统保存。手机端和桌面端返回的结果不同，界面应等到本平台最后一次写入成功后才报“已保存”。
 
-## The preview owns the network request
+## 把网络完成和保存完成分别记账
 
-The attachment message already contains `file_url`. The direct-chat and group-chat previews can read the bytes from that URL without asking the messaging service for another download endpoint. Validate an empty address or a non-HTTP(S) scheme before transfer. An expired URL and a connection that stays stalled for 30 seconds should both lead to an intelligible failure. That timeout applies to the connection stall. The time a person spends choosing a filename is a different matter.
+消息自带 file_url，客户端在正式私聊与群聊预览中读取字节，无须再找 IM 申请下载接口。网络连接卡住 30 秒按失败处理，下载中重复点击不应另起请求，关闭预览则取消未完成下载。此时只确定网络阶段的状态。
 
-Tapping the button twice during the same download should join the in-flight operation. Closing the preview should cancel an unfinished download. After a failure, leave the user in control of retrying. A cancelled save dialog deserves its own outcome too. It should leave the preview available and avoid a misleading network-error message.
+![文件下载完成后，保存状态该由谁确认示意图](./assets/diagram-1.png)
 
-![Fetching an attachment and saving it to a chosen destination](./assets/diagram-1.png)
+## 桌面多了一次真正的写入
 
-## Follow the bytes through the platform boundary
+手机把字节交给系统保存组件。桌面对话框先返回目标路径，随后应用才往这个路径写。比如目标目录不可写，即使用户按了确认也没有成功保存。用户主动取消时留在预览页，避免把正常取消记录为网络故障。
 
-On mobile the app hands the bytes to the system save component and waits for its result. On desktop the picker returns a destination path. The app still has to open that path and finish writing the bytes. A plausible failure occurs when a user confirms a filename in a directory the application cannot write to. Checking the picker's return value alone would misclassify that case as success.
+## 用可打开的目标文件作判据
 
-Use a small attachment with known contents and repeat the save three times. Cancel the picker, choose a destination where writing fails, then choose a writable directory and rename the file. Compare the visible feedback after each run. On the last run, open the file from the chosen directory and compare its contents with the fixture. A preview that still opens from the app's cache cannot answer that question.
+同一测试附件做三次：取消对话框、选择一个无写权限的目录、正常选择可写目录。前两次不应提示成功，第三次从所选目录打开文件并比对字节。正式页面已接入保存流程，真实手机上的系统对话框仍待验收。
 
-AstroIM's current direct-chat and group-chat pages have the open and save flows wired in. The native save dialog still needs physical-device coverage. The most informative observation there is what the operating system reports after cancellation and after it has accepted the bytes at the user's chosen destination.
+**核对依据**　REQ-0011-APP附件查看与下载.md:26
+
+**适合接着讨论的问题**
+
+1. 手机预览聊天文件、缓存与保存到本地的边界是什么？
+2. 怎样测试系统保存对话框取消和磁盘错误？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

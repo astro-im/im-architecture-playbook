@@ -1,31 +1,33 @@
-# When an actor span disappears from a message trace
+# 一条消息经过 8 个 Actor 怎么查丢在哪？IM 全链路消息追踪系统实战
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![When an actor span disappears from a message trace](./assets/cover-16x9.jpg)
+![一条消息经过 8 个 Actor 怎么查丢在哪？IM 全链路消息追踪系统实战](./assets/cover-16x9.jpg)
 
-A broker recorded an incoming RPC and its outgoing response. Between those entries, the trace showed a blank where the actor's processing span should have been. Asking which actor lost the message would have sent the investigation in the wrong direction. In this case, the observer itself had missed the call.
+**TL;DR** 给每次请求保留可跨线程和跨 Actor 携带的关联身份，并把处理、应答和持久完成分别记录。采集缺口与处理失败需要不同证据。
 
-![Ingress, context propagation and queue timing across actor boundaries](./assets/diagram-1.png)
+![入站、Actor 处理、出站及独立的持久化事件](./assets/diagram-1.png)
 
-## What the missing span revealed
+## 切面漏报时如何辨认业务仍在执行
 
-In a historical AstroIM integration, the broker interceptors captured ingress and egress. The relevant RPC method was private, which prevented the Guice interceptor used there from observing it. After the method's visibility changed to protected, the team could check for the actor-processing span under the same trace ID. That fix applies to the interception mechanism in that integration. A service or repository method outside its coverage still needs its own observation point.
+历史修复记录给出一个可核对的断点。Broker 拦截器能产出入站与出站记录，但 Guice 切面无法拦截 private 的 RPC 方法。将适用方法改为 protected 后，验收才有可能看见 ACTOR_PROCESS。具体类上的 Service 和 Repository 调用仍须检查手动埋点。
 
-Use a known successful request as a control. Collect its application result independently, then look for ingress, actor execution and egress under the sampling configuration being investigated. If a successful control has the same hole, inspect the instrumentation and export pipeline before treating the hole as evidence of a failed operation.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 接入 | 追踪标识与匿名请求标识串在同一事件上 | 入口可见仅说明开始处理 |
+| Actor | 方法处理、等待与结果按阶段观察 | 历史 AOP 问题可导致处理 span 缺失 |
+| 存储 | 额外核对完成事件和实际数据 | 返回成功早于异步存储完成时不推断已落库 |
 
-## Carry identity across the handoff
+## 如何在测试环境复核
 
-An actor may enqueue another actor's work on a different thread. Attach the trace context and an anonymous business request ID to the work that crosses the boundary. Give a derived event a reference to its parent. The original caller’s thread-local state alone cannot identify a task after it moves through a mailbox.
+1. 用一条合成请求先确认业务结果，再按同一 traceId 对照入站、ACTOR_PROCESS 和出站三类记录。记录属于同一采样配置的已知成功对照。
+2. 对异步写入区分提交时间、实际完成时间与跨度入库时间。若只有前两类跨度，回查业务记录和权威消息表，保留未观测阶段。
 
-Queue entry and execution start answer different questions. Recording both allows an operator to distinguish waiting for a worker from time spent inside the method. The number of actor hops can vary with the request. Trace the handoffs the running path actually takes.
+## 可继续讨论的问题
 
-## Observe persistence on its own clock
-
-A response can leave the broker after a write task has been submitted and before the database commits it. In a test, delay the writer, record the response, then let the write complete and independently read the message. Compare submission, completion and the time the collector made the trace searchable.
-
-Keep the result of the read beside the trace. If the message exists but the completion event is missing, check its instrumentation, sampling and export delays. If the write really failed, retain that outcome as a separate event tied to the original request. The two cases need different repairs.
+- 消息转发进入多个 Actor 时，怎样保留父子关系？
+- 追踪保存短暂不可用时如何避免误判业务失败？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

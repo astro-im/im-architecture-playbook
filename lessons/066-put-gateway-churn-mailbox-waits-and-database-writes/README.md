@@ -1,31 +1,33 @@
-# Put gateway churn, mailbox waits and database writes on one timeline
+# IM 生产可观测性落地：连接、存储与 Actor 队列积压的统一监控体系
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Put gateway churn, mailbox waits and database writes on one timeline](./assets/cover-16x9.jpg)
+![IM 生产可观测性落地：连接、存储与 Actor 队列积压的统一监控体系](./assets/cover-16x9.jpg)
 
-A sender reports a long delay. Online connections look steady and the slow-query panel is quiet. Both observations can be accurate. Active sockets are a point-in-time count, and a SQL timer usually starts after a worker has obtained a connection. The delayed request may have spent most of its time outside either measurement.
+**TL;DR** 账面上同样的端到端延迟可以来自不同阶段。用一组匿名样本同时提取握手、入队、处理、借库及完成时间，再对齐到同一时间窗。
 
-![Aligning connection churn, queue waiting and execution time](./assets/diagram-1.png)
+![连接指标、等待时间与存储完成的同轴对照](./assets/diagram-1.png)
 
-## Align the observations before interpreting them
+## 让三层证据落到同一个采样窗
 
-Choose one affected node, its role and the time window of a small set of test sends. Collect the broker's periodic connection, heartbeat and JVM report for that window. Collect the matching storage pool report and receiver outcomes. Keep the sampling interval visible. If two changes appear in the same coarse reporting bucket, the chart cannot establish which came first.
+Broker 周期报告提供通道、连接、心跳与 JVM 侧信号，存储报告提供 Hikari 池使用量和等待线程。Actor 邮箱还需要记录入队与开工两个位置。三者对齐节点、角色、时间窗，才能把等待定位到请求经过的那一层。
 
-For the gateway, graph opens, disconnect reasons and handshake results. Partition by source or node where available. A stable total can hide a burst of reconnects when new sockets replace old ones at the same rate. Correlate that burst with the affected samples before assigning blame to the edge.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 接入信号 | 重连速率和握手错误独立看 | 在线存量平稳时仍可能反复重连 |
+| 队列信号 | 看最老等待、进入数量和执行耗时 | 队列深度增高不能说明必然缺 Worker |
+| 存储信号 | 区分借连接与执行写入 | 连接池告警与实际失败不是一回事 |
 
-## Give waiting its own timestamps
+## 如何在测试环境复核
 
-At an actor mailbox, record entry and worker start for the same request. Their difference gives queue wait. Record handler duration separately. Depth rises when arrivals outpace completions. That can happen as more work arrives or as each job takes longer. Compare arrival rate, age of the oldest waiting task and successful completions. Mark a missing measurement as unknown when a module lacks the corresponding instrumentation.
+1. 在测试窗口留下固定节奏的发送与收件结果，再按相同时间边界取两份周期报告。若只有一个报告点，保留采样间隔并标出无法分辨的先后。
+2. 抽样计算同一条请求的开工时间减入队时间。邮箱等待显著拉长而借池仍稳定时，下一步比较输入速率与单次业务处理时间。
 
-At storage, distinguish waiting for a Hikari connection, executing the SQL and waiting in an asynchronous write queue. If borrowing takes longer while query execution stays steady, inspect pool usage and the concurrency of its borrowers. An innocent-looking SQL chart can coexist with real contention for a connection.
+## 可继续讨论的问题
 
-## Calibrate the dashboard with two different delays
-
-Exchange test messages at a fixed cadence. In one isolated run, delay a subset of writes using a test double. See whether storage time moves before work backs up upstream. In a second run, reconnect a controlled group of devices while keeping the message pattern fixed. Compare handshake behavior, queue waiting and delivery with the first run.
-
-For each run, keep one sender-to-recipient result beside the internal curves. The purpose of the timeline is to locate the earliest measurable change that explains those messages. Reporting intervals and missing probes set the precision of that answer.
+- 什么条件下应以排队时间代替队列长度做告警？
+- 如何证明数据库是根因而不是下游被动变慢？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

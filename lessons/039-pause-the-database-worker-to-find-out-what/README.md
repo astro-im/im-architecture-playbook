@@ -1,27 +1,35 @@
-# Pause the database worker to find out what a group send receipt means
+# 大群只发了一条消息，发送成功的回执究竟在哪一步返回？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Pause the database worker to find out what a group send receipt means](./assets/cover-16x9.jpg)
+![大群只发了一条消息，发送成功的回执究竟在哪一步返回？](./assets/cover-16x9.jpg)
 
-A group announcement shows “sent” on its author's phone. The database query used to investigate it finds no row yet. On the next run, the database insert finishes before the application sends its receipt. Both observations fit AstroIM's group send path. A fast worker can win the scheduling race even if the caller never waits for it. To find the promise made to the author, control the race.
+**TL;DR**　群发送方法先同步保存 L1，再把 PostgreSQL 写入交给异步执行器，随后按 `needSendAck` 决定是否回执。可以控制任务开跑时间，直接验证回执与数据库完成之间的等待关系。
 
-## Find the handoff to the executor
+## 抓住两个线程的交界
 
-The group service applies domain checks, assigns a server message ID and a group sequence, and enriches the message. Its send method saves that message to the local L1 repository synchronously. Next, `persistGroupMessage` submits a task containing the PostgreSQL insert. The outer method continues and checks `needSendAck`. When the flag calls for a receipt, the sender's request can receive its response. The method also supplies the processed message for subsequent forwarding.
+`processGroupMessageSendCore` 在补齐群序号与服务端消息编号之后调用本地仓储。接着，`persistGroupMessage` 把包含数据库插入操作的任务交给执行器。外层处理继续判断是否回执。数据库操作在任务内部记录结果，异常由任务内的错误分支记录。方法返回供后续分发使用的消息。
 
-Submission and execution have different owners. Only the task calls the database repository and records its success or failure. The local save and submission explain how far the calling thread got. They leave the database outcome open, and the sender receipt says nothing about a recipient's connection or reading activity.
+![群消息先写本地缓存，再向后台写入与回执分支移动](./assets/diagram-1.png)
 
-![Group send receipts follow task submission while device delivery is tracked separately](./assets/diagram-1.png)
+一条实际日志可能恰好先出现数据库成功、后出现回执。相同的先后顺序既可能来自明确等待，也可能只是工作线程调度得早。将任务的实际运行与提交分开控制，才能区分两种解释。
 
-## Run the send with a parked worker
+## 设计一个不用猜测调度顺序的测试
 
-Substitute a test executor that accepts tasks but holds them until released. Send a normal group announcement requiring a receipt. Record the server ID and group sequence. Check that L1 contains the enriched body, that the executor accepted its task and that the sender received the correlated response. At the same observation point, assert that the PostgreSQL insert method has zero calls. Now release the task and query the database by server ID.
+1. 让测试执行器接收任务但暂时保留它。发一条需回执的合成群消息，确认本地仓储已保存，PG 仓储的插入方法还未被调用。
+2. 观察发送回执是否已经用这条服务端编号发出，再放行执行器，查询数据库中的对应记录。
+3. 换一条消息，让测试 PG 仓储在任务运行时失败。核对异步错误是否能关联回原编号，并检查数据库实际行数。
+4. 用无需回执的调用重复成功分支。该入口仍可写入，判断预期的依据应包含 `needSendAck`。
 
-In a second run, make the database repository fail inside the worker. Find the asynchronous error for the acknowledged ID and inspect the row count. For a third case, send an internal message whose contract disables the reply. Check the local and database paths again with the receipt flag recorded. Absence of a reply has a different meaning in this case.
+## 一张监控表如何避免混算
 
-For operations, time the local save, the wait between submission and worker start, the database commit and the sender acknowledgment separately. If send latency looks healthy while announcements appear late in history, the executor wait and the commit timestamps are the first two measurements that can distinguish a queue backlog from a slow insert.
+建议分别统计同步缓存耗时、任务提交到开始执行的等待、事务完成时刻、业务回执时刻。收件设备的接收或阅读另按设备事件统计。若某天发件人看到成功却无法在历史里找到正文，先用服务端编号核对异步插入结果，再查历史读取路径与该成员的可见范围。
+
+**可承接的问题**
+
+- 怎样用确定性的用例验证回执没有等待数据库任务结束？
+- 群发送耗时正常、历史可见延迟变长时，应先补哪两个计时点？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

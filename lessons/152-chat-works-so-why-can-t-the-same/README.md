@@ -1,27 +1,33 @@
-# Chat works, so why can't the same app summarize a paragraph?
+# 聊天、摘要、改写三种请求，怎样选中各自的技能和模型？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Chat works, so why can't the same app summarize a paragraph?](./assets/cover-16x9.jpg)
+![聊天、摘要、改写三种请求，怎样选中各自的技能和模型？](./assets/cover-16x9.jpg)
 
-Send “The review moved to Thursday” to a chat assistant and it replies. Submit the same sentence for a summary and the app reports that no model route is available. The text and user are identical. The useful difference is the operation the caller requested. A summary may never have reached a model in the first place.
+**TL;DR**　路由结果由已启用通道、技能绑定和提供方适配共同决定。
 
-## Follow the skill to the provider
+## 把技能选择和模型通道选择分别测
 
-A chat skill preserves conversation turns. A summary skill assembles material to condense. A rewrite skill needs to preserve meaning while changing the wording. Each constructs a different input, even when its visible text starts out the same. Keeping the skill type in the server's routing record makes it possible to explain why the summary template was selected and which route, if any, could serve it.
+用三个通道做选择表：一个显式绑定摘要，一个空绑定，一个绑定聊天但没有可用适配器。启用适配器检查时，不支持的通道会被跳过；已遇到的空绑定候选不能抢在后面真正匹配的专用通道前返回。
 
-AstroIM's `AiService` considers enabled routes for the current application. When an adapter registry is present, it skips providers without a corresponding adapter. An eligible route explicitly bound to the requested skill wins when encountered. A route with no skill binding is eligible as a fallback. Finding that fallback early is a reason to remember it and continue scanning. Returning it immediately could hide a dedicated route later in the list.
+![技能与模型通道路由](./assets/diagram-1.png)
 
-![Selection of an eligible model route for a requested skill](./assets/diagram-1.png)
+## 把摘要专用通道停一次
 
-## Run the selector with three routes
+给摘要请求记录选择结果，再把摘要通道停用验证兜底。最后去掉空绑定，断言返回通道不可用，业务侧能将其与提供方超时区别上报。这个用例不需要模型真的生成文字，因而也不受回答随机性的干扰。
 
-Set up a general route first, a chat-only route second and a summary-only route third. Give all three supported providers. A summary request should choose the third route even though the first could serve as fallback. A chat request should choose the second. A rewrite, with no dedicated binding in this configuration, can use the first.
+| 验证动作 | 观察结果或验收条件 |
+|---|---|
+| 摘要绑定在后、空绑定候选在前 | 仍然选摘要专用通道。 |
+| 关闭专用通道，再依次关闭兜底 | 第一次选空绑定候选；第二次报找不到通道。 |
 
-Disable the summary route and run the same summary request again. The general route should now win. Disable that too and the remaining chat-only binding cannot serve the summary. The selector returns a business error indicating that no route was found. In a separate case, leave a matching route enabled but omit its adapter from an active registry. That exercises the eligibility check before skill preference.
+依据《AiService》。
 
-Each of these cases can stop at the route decision. Record the skill, candidate configuration and selected route or error. A provider timeout belongs to a later stage with a selected destination. Changing the summary prompt cannot repair an empty set of eligible routes, and a successful selection tells you nothing yet about the summary's accuracy.
+## 可继续讨论的问题
+
+- 同一句文本为什么可能走两条不同的模型链路？
+- 技能没有可用通道时，前端应允许重试还是提示改配置？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

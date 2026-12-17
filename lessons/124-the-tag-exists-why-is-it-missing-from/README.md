@@ -1,27 +1,32 @@
-# The tag exists. Why is it missing from the contact?
+# 标签创建成功，为什么依然绑不上好友？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The tag exists. Why is it missing from the contact?](./assets/cover-16x9.jpg)
+![标签创建成功，为什么依然绑不上好友？](./assets/cover-16x9.jpg)
 
-A contact already has a “Teammate” tag. You add “Coworker” in the web editor and press Save. An error appears, yet “Coworker” is visible in the tag directory. Retrying by blindly creating the tag again would repeat the part of the operation that succeeded. The editor needs to recover the part that failed.
+**TL;DR**　创建目录项取得标签标识，覆盖写入才会改变某位好友的标签。成功依据是重新读取好友资料得到期望集合，目录出现新名字只能证明第一步完成。
 
-## Follow the two writes
+## 构造一个部分成功的用例
 
-The web dialog resolves entered names against the current user's directory and creates any missing entries. Once it has the identifiers, it submits the entire desired set for the contact in one `setContactTags` call. For this edit, that set contains the IDs of both “Teammate” and “Colleague.” Sending only the newly created ID would remove the existing assignment because the operation replaces the set.
+好友原有「同组」，现在想加「同事」。前端把两个输入匹配到目录，没有「同事」便创建；之后带两个标签标识一次调用 `setContactTags`。在测试替身里让这一次绑定返回失败。此时目录能查到「同事」，好友关系仍只有「同组」，弹层要保留两个输入。恢复后由用户点击重试，先复用已有目录项。
 
-The directory and the assignment have separate lifetimes. If creation succeeds and assignment fails, “Coworker” exists for future use while the contact still has only “Team.” Keep the dialog open with both input chips intact and explain that saving the assignment failed. On a user-initiated retry, resolve the names again, reuse the existing ID and submit the full set. Once the binding succeeds, reread the contact and close the dialog.
+![标签目录创建和关系覆盖的时序](./assets/diagram-1.png)
 
-![Creating a tag and replacing a contact's tag set](./assets/diagram-1.png)
+## 空集合与无效标识是两种输入
 
-## Check empty, invalid and interrupted saves
+显式提交空集合表示清空好友标签。提交非正数、不存在或不归当前用户的标识应失败并保留原集合。让目标在保存前失去好友资格也应失败。以上用例都从重新读取好友资料作断言，避免界面先画出新芯片就让测试通过。
 
-An explicitly empty set means remove all tags from this contact. An identifier that is nonpositive, missing or owned by someone else should fail validation and preserve the previous set. Try an edit where the target ceases to be a friend before saving. Reread the contact where the viewer still has permission and inspect the operation outcome. That distinguishes an authorization change from an empty selection.
+## 把浏览器操作补进验收
 
-An acceptance test can make the second write fail once while allowing the directory create to succeed. Count directory entries, inspect the retained chips, restore the binding service and click Save again. Also cancel before saving and try a second click while a save is pending. Cancel should issue no write and an in-progress save should suppress a duplicate.
+取消弹层时应没有保存请求；保存进行中再点不应新增一次覆盖。开发分支有服务端、两套 SDK 及 Web 的相关测试记录，已登录浏览器里的保存和刷新仍待验收。重点观察绑定失败时弹层有没有被提前关掉，以及恢复后实际写了几次。
 
-The protocol, backend, both SDKs and web implementation reached the development branch, with web tag tests recorded as passing. Saving in an authenticated browser, refreshing and reading the result back still require end-to-end acceptance on the web contact-profile page.
+**核对依据**　REQ-0022-Web已有好友绑定标签.md:11
+
+**适合接着讨论的问题**
+
+1. 好友标签为什么分成目录和绑定两个接口？
+2. 创建成功、绑定失败时，页面怎样保留现场？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

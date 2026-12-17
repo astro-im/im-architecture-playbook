@@ -1,27 +1,30 @@
-# The hundredth eligible reader changes how a channel delivers messages
+# 百万级“超级群”和普通群有什么本质区别？IM 超级群与频道可见性架构全景拆解
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![The hundredth eligible reader changes how a channel delivers messages](./assets/cover-16x9.jpg)
+![百万级“超级群”和普通群有什么本质区别？IM 超级群与频道可见性架构全景拆解](./assets/cover-16x9.jpg)
 
-Imagine a community with a public lobby and a private incident channel. A hundred people are online, including 99 who can read incidents. When someone posts an update, the community's registration count and even its online count give the wrong input to the delivery decision. The service has to identify the online audience of this particular channel.
+**TL;DR**　文字频道下行先按权限圈定在线目标，再按目标人数选完整推送或进度通知。一个社群的注册成员总数不足以判断一次消息怎样投递。
 
-## Compute the audience before choosing the payload
+## 用相同消息测两个目标规模
 
-An ordinary group has one conversation and a shared timeline. A community contains independently addressable text channels. Membership establishes the outer relationship. Channel admission and permission overrides determine who can receive content, inspect history and write. An unread badge or search hit can expose private activity just as surely as a misdirected message, so those features also need the channel boundary.
+准备有权接收某文字频道消息的 99 个在线测试用户，然后增加第 100 人。开发记录给出的分界是少于 100 人下发完整消息，达到 100 人发含最新会话序号的通知。若第 100 人仅在线却没有私有频道权限，应留在小规模分支。这里计算的是经过频道权限筛选后的目标。
 
-The December AstroIM design starts from the community's online roster and filters for users eligible to receive the channel message. With fewer than 100 eligible online targets it sends the full message. At 100 or more it sends a progress notification containing the latest conversation sequence. A person can remain eligible while using the application elsewhere. Explicit presence inside an open text room serves another purpose and should not silently become a subscription requirement.
+![群做大了，为什么要拆频道？的机制示意](./assets/diagram-1.png)
 
-![Channel audience filtering and the 100-recipient delivery threshold](./assets/diagram-1.png)
+## 收到的只是序号时
 
-## Make the branch observable
+在大规模分支连续产生两条新消息，观察客户端是否针对同一频道合并增量补拉，最后按会话内序号合并本地记录。实时目标来自社群在线花名册和频道准入、覆盖规则；文字频道的显式在房关系另有用途，不能据此把后台在线的有权用户一律排除。
 
-Build a private test channel with 99 eligible online accounts. Send one message and inspect the delivery type. Bring an additional user online without admitting them to that channel and repeat. The eligible count is still 99. Give the additional account the required access and publish again. The same channel now has 100 eligible targets and should take the notification branch.
+这一判定来自 12 月更新的频道设计和集成契约。是否承载百万成员，要在指定机器、在线比例与负载下另做容量测试，现有分支阈值只说明怎样选下行方式。
 
-On that branch, let two messages arrive close together. The client can combine pending incremental reads for the same conversation and fetch through the advertised sequence. Merge records by conversation and sequence so that overlapping responses do not render the same message twice. A small notification reduces how much content is carried in the initial fan-out, while adding history reads and client recovery work.
+**核对依据**　融云超级群功能对比.md / 频道消息可见性设计方案.md
 
-Run the same fixtures against history, unread summaries and search. Users excluded from a private audience should see a consistent result at each entry point. The threshold documents a branch choice under the December integration contract. Establishing capacity for a million-member community requires a separate workload with specified hardware, online fraction, permission-evaluation cost, hot-channel traffic and history-read demand.
+**适合接着讨论的问题**
+
+1. 普通群变成超级群以后，哪些消息必须改成通知后补拉？
+2. 如何测试频道隐私在推送、历史、搜索和未读中一致？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

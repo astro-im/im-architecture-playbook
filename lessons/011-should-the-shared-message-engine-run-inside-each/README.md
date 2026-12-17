@@ -1,29 +1,49 @@
-# Should the Shared Message Engine Run Inside Each Chat Service?
+# 一个 IM 功能该拆成进程，还是留在共享库？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Should the Shared Message Engine Run Inside Each Chat Service?](./assets/cover-16x9.jpg)
+![一个 IM 功能该拆成进程，还是留在共享库？](./assets/cover-16x9.jpg)
 
-A sequence-number bug turns up in both direct and group chat. Both teams also maintain a queue for writes and a reader for message history. Moving those operations behind one network endpoint would put the fix in one place. So would an in-process library. Before choosing a deployment unit, follow one send and identify who makes each decision.
+**TL;DR**　接口契约、独立资源和故障边界决定是否拆进程，重复的序号与持久化能力可以先作为共享模块由业务调用。
 
-## What can the two callers actually share?
+## 复现场景与观测记录
 
-A message engine can assign sequence numbers, queue writes, and read history. Each chat service supplies its tenant, conversation scope, and persistence context. Direct chat still decides who can send to an individual. Group chat still checks membership and selects eligible recipients. Moving these rules into the sequence allocator would force it to understand two permission models just to place a message in order.
+单聊和群聊代码各写了一遍序号、存储队列与历史读取。有人提议把它们拆成一个远程服务，有人只想提取公共库。先对齐它们是重复实现，还是希望有一方成为独立的数据和部署所有者。
 
-Sharing the implementation gives a sequence fix one home. Each caller still needs to adopt a version and run its own compatibility checks. In a staged rollout, record the library version actually running in direct chat and group chat. Verify ordering and history through both public send paths while the versions differ.
+下表使用演示数据，验收时可把“观测”替换成实际事件、日志字段或测试断言。
 
-![A decision guide covering shared write logic, process ownership, and isolation during a rollout.](./assets/diagram-1.png)
+| 场景 | 观测 | 判定 |
+| --- | --- | --- |
+| 两边序号逻辑有一处同样的修复 | 共享引擎统一实现，业务仍保留原入口 | 集中修改算法，分别验证两种业务契约 |
+| 群业务单独滚动 | 监测群请求暂停或恢复，同时保留单聊的业务观测 | 由进程、路由和其他共享依赖共同决定故障范围 |
+| 准备为会话单独扩容 | 明确原有调用关系、数据负责方和接口兼容验收 | 依据容量与发布诉求决定新部署单元 |
 
-## What would justify a process of its own?
+![什么时候该拆独立进程原理图。接口契约、独立资源和故障边界决定是否拆进程，重复的序号与持久化能力可以先作为共享模块由业务调用。](./assets/diagram-1.png)
 
-Name the owner of writes and recovery. Identify a workload that needs to scale or ship independently. Specify how the new interface behaves when older clients call a newer service. These answers define responsibilities that a separate process can support. They also reveal new failure cases. A local call becoming a remote one means the caller can time out while the result of a write is still unknown. Logging both ends of the request becomes part of operating the feature.
+## 重复代码先问谁管理业务
 
-## Exercise the proposed boundary
+共享引擎已经提供序号、写入、查询等可重用能力。群成员、单聊目标、会话状态之类的规则仍由业务负责。可以把两套数据按同一组件逻辑处理，同时由各自业务进程传入租户、会话范围及持久化上下文，减少一处修复要改两份的问题。
 
-In staging, roll the group process while continuing to send direct messages. Check both the interruption and recovery of group sends and the observed result of direct sends. Next, exercise a controlled failure in the persistence layer used by both paths and compare their outcomes. A successful direct send during the group rollout establishes something specific about that rollout. The storage test can reveal a shared dependency that the process diagram alone hides.
+## 进程边界要说清三个条件
 
-One module in the build can run inside several processes. A separate JVM can still depend on the same database as its neighbor. For the sequence fix, identify the consumers that need an upgrade. For a proposed service, identify who operates it, what it can scale independently, and who can recover an interrupted write. Those are distinct engineering decisions with distinct acceptance tests.
+团队需要说明哪一方对数据写入负责、接口变更怎样兼容旧调用者、容量或发布是否需要彼此独立。会话和长连接的生命周期差异清晰，业务独立部署可以保护一部分故障边界。横跨两个进程会多一个远程调用，超时、版本与观测都成了新成本。
+
+## 把一次故障当作图纸验收
+
+用演示环境的一条普通发送校验三种情况。共享库升级，记录单聊与群聊的版本来源和兼容行为。群业务进程独立退出，记录单聊是否仍可发送。底层持久化异常时记录两种业务受到的影响，画出平台依赖仍然共享的地方。
+
+## 验收口径
+
+独立模块只是依赖结构；独立 JVM、独立数据和独立扩容还要核对部署和实现。公共库改动也会影响多个消费者。评审方案时列出升级谁、故障影响谁、数据由谁恢复，再决定是否增加一个服务。
+
+**实现依据。** 《独立服务编写规范》的服务分层和依赖规则、共享消息引擎模块中的序号与持久化组件。
+
+## 可承接的讨论
+
+- 你们把公共代码抽出来时会先列哪几条业务契约？
+- 哪些指标能证明某个模块值得独立扩容？
+- 哪些共享依赖会让进程隔离仍有共同故障？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

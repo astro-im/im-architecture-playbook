@@ -1,25 +1,37 @@
-# Paging backward when every visible message is still pending
+# 满屏都是待发消息，向上翻页该拿哪个游标？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Paging backward when every visible message is still pending](./assets/cover-16x9.jpg)
+![满屏都是待发消息，向上翻页该拿哪个游标？](./assets/cover-16x9.jpg)
 
-Imagine a chat with room for three messages on its newest page. While offline, you tap Send three times. When you reopen the chat, all three bubbles are there, waiting for a server sequence. You scroll up to read the earlier discussion. Taking the smallest sequence on screen now produces no value, even though the server holds messages 38, 39 and 40.
+**TL;DR** 待发项要留在最新页，却从不充当历史序号。满页待发时以零边界获取首屏已确认历史，随后使用正式序号分页。
 
-![How pending sends share the newest page with sequence-based history](./assets/diagram-1.png)
+![最新页选择待发和已确认项，旧页按正式序号回溯](./assets/diagram-1.png)
 
-## Selecting a page and displaying it are different operations
+## 关键路径与边界
 
-AstroIM's conversation orchestration guide gives unconfirmed pending or failed items priority for *inclusion* in the newest page. Fill spare capacity with confirmed messages. Once the rows are selected, display confirmed messages in ascending server sequence, then display pending items in their local creation order. This preserves continuity while someone waits to find out whether their send succeeded. Truncating an already sorted array from the wrong end can silently discard the very bubbles the user came back to check.
+| 关注的状态 | 实现依赖或判据 | 排除的误判 |
+| --- | --- | --- |
+| 最新页 | 待发优先入页，已确认补足限制 | 不能简单从升序展示结果截取前 N 条 |
+| 历史页 | 明确正序号边界，未确认不重复带入 | 不能用本机时间或失败状态取代游标 |
+| 正式回执 | 原气泡合并到具有服务器序号的结果 | 避免多出一条新气泡或提前结束翻页 |
 
-An older page uses positive server sequences. When even one confirmed message is visible, its sequence can participate in finding the smallest valid bound. When all three slots are pending, leave `hasMore` true and call `loadOlder(id, 0, 3)`. In this API, zero requests the newest batch of confirmed history. The returned 38, 39 and 40 give the following call a real boundary of 38. Every sequence in that next page should be positive and strictly below 38. Pending rows belong to the newest page and should never reappear in those earlier pages.
+设页容三条，当前有三条待发，已确认历史为 38、39、40。首屏全是待发，hasMore 仍为 true。调用 loadOlder(id, 0, 3) 可取回 38、39、40，下一次传 38，结果只能含小于 38 的正序号。如果第一条待发中途收到序号 41 的确认，用 SDK nonce 关联原气泡，别把 41 当作旧历史的新边界。
 
-## An acknowledgment arrives in the middle of the fetch
+## 可复查的验收用例
 
-Let the first pending send receive sequence 41 as the request for older history completes. Correlate the acknowledgment with the existing bubble using the SDK's send nonce. It can now take its place among confirmed messages. Appending a second bubble would display the same send twice. Changing the paging boundary to 41 would also revisit history the user has just fetched.
+1. **全待发上翻**。构造满页未确认项，再使用零边界加载历史。预期可见首屏已确认历史，后续游标由最小正序号给出。
+2. **迟到回执**。加载历史过程中返回待发消息的正式回执，再刷新会话。预期气泡不重复，待发与已确认的顺序符合对应阶段。
 
-Repeat this interleaving, reopen the chat and count the messages by send identity. Verify the first older request used zero and the following request used 38. The guide documents this selection policy and records Native adoption. Checking those requests and identities on the integrating application's version is what establishes its actual behavior.
+会话编排指南确认此选择语义，文档注明 Native 已同步该策略；具体应用制品请按接入方版本验收。
+
+实现依据：会话编排接入.md:295。
+
+## 可继续讨论的问题
+
+- 待发项超过一页时，如何展示被最新页截断的部分？
+- 什么入口该使用空边界，哪些入口不得省略边界？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)

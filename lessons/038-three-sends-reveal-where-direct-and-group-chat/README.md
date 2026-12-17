@@ -1,25 +1,32 @@
-# Three sends reveal where direct and group chat need different policies
+# 单聊和群聊怎样共用写入步骤，又在哪里分开？
 
-> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+> **简体中文** | [English](./README.en.md) · [← 返回课程总目录](../../README.md)
 
-![Three sends reveal where direct and group chat need different policies](./assets/cover-16x9.jpg)
+![单聊和群聊怎样共用写入步骤，又在哪里分开？](./assets/cover-16x9.jpg)
 
-Have Alice send “please confirm” to Bob, let Bob reply, then have Alice send the same text to project group G. All three bodies can use the same serialization format. Their sequence numbers, admission rules and recipient selection depend on information that the format cannot supply. These three sends make a better test of a shared writing interface than a single successful insert.
+**TL;DR**　单聊和群聊可以共享“定位会话、取序号、保存正文”的契约。单聊需要把双向通信归到同一会话，群聊要根据群标识定位、按群规则验证发送资格。单看一条成功消息容易忽略差别。
 
-## Locate the conversation before allocating a position
+## 用三条发送找出序号归属
 
-A domain write policy exposes `resolveTargetId` and `normalizeTargetId`. For a direct chat, resolving the addressee gives Bob in the first send and Alice in the reply. Normalization needs to put both directions into the same conversation scope so that the reply can continue its history. A group send already has G as the conversation target. Capture the resolved target, normalized scope and resulting sequence for each of the three sends. In an isolated fixture the two direct messages should read back in order from one conversation.
+准备甲发乙、乙回甲、甲发群 G 三条合成数据。写入策略提供 `resolveTargetId` 和 `normalizeTargetId`。按接口设计，单聊要把两个方向归一化，使回复延续同一条会话序列；群聊直接使用群目标。检验时观察策略输入、归一化标识和最终的会话序号。在没有其他并发写入的测试夹具里，两条单聊应表现出共享序列的行为。
 
-Permission has its own inputs. Direct chat applies its domain checks. Group chat can inspect a membership or speaking restriction, and the default handler also allows additional validators. Send a message as a test member who cannot speak. Observe the rejection at the domain boundary and verify that neither the local message store nor the forwarder receives that message. Repeating the test with an eligible member makes a missing validator easier to spot.
+![单聊与群聊的业务入口、写入和转发职责](./assets/diagram-1.png)
 
-![Domain validation, the actual write path and recipient selection](./assets/diagram-1.png)
+## 相同的方法签名，职责可以交给不同实现
 
-## Trace the implementation on each side of the interface
+领域策略负责业务校验、分配编号和绑定仓储。默认消息处理器还允许注册额外校验器与转发目标解析器。目标解析发生在写入之外，单聊处理器可以直接把目标交给转发策略；群转发服务则根据群标识取有效成员集合。
 
-The common engine describes stages for saving locally, queuing PostgreSQL work and updating a Redis history index after persistence. The group send entry has a concrete sequence of its own. It enriches the group message, saves it to the local repository, submits asynchronous database work, then optionally acknowledges the sender. The existence of a domain policy interface is useful for sharing contracts. To establish that an entry uses the default pipeline, trace the calls from that entry.
+当前的群发送核心方法有自己的真实顺序：补齐群消息字段，同步写本地仓储，提交异步写库任务，然后才按需向发送者回执。源码中存在 `DomainWritePolicy` 接口，不能据此推定这个群入口也经过了默认管道。
 
-Forwarding has another domain choice to make. Direct chat starts with one known recipient. Group routing uses G to look up eligible current members. In the fixture, record the selected user's ID for the first two sends and the chosen members for the third. Put those alongside the normalized scope and validation result. Someone reviewing a change to the shared writer can then see which outcomes the common contract protects and which require tests through the group service itself.
+## 让负例先经过业务边界
+
+使用一个按当前规则不能发言的测试成员。通过正常群入口发消息，观察拒绝发生的调用点，同时检查群消息仓储和转发器均未收到该条消息。换成允许发言的成员，再检查群序号与有效成员列表。在单聊侧则将双向发送的查询结果合并排序。这样可以用同一组“权限、位置、投递”问题验收两个领域，各自的业务条件也交代得清楚。
+
+**可承接的问题**
+
+- 单聊会话标识如何避免把来信和回信计入两条序列？
+- 哪些发送规则更适合放在领域入口，哪些可以由公共写入策略承接？
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
+> 本文由 **星轨IM（AstroIM）** 工程团队原创整理 · [English Version](./README.en.md) · [星轨IM 官网与架构文档](https://cn.astro-talk.org/) · [返回总目录](../../README.md)
