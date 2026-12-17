@@ -1,6 +1,8 @@
-# IM Reliability 01: Why Your IM App Still Loses Messages Over TCP (And How to Build a 3-Stage ACK Loop)
+# Why Your IM App Still Loses Messages Over TCP (And How to Build a 3-Stage ACK Loop)
 
-![IM Reliability 01: Why Your IM App Still Loses Messages Over TCP (And How to Build a 3-Stage ACK Loop)](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![Why Your IM App Still Loses Messages Over TCP (And How to Build a 3-Stage ACK Loop)](./assets/cover-16x9.jpg)
 
 > **TL;DR:** TCP only guarantees reliable byte-stream delivery between two OS kernel buffers—it knows nothing about whether your application process crashed or whether a mobile client vanished into a half-open connection. To make instant messaging truly lossless, split the path into **reliable uplink** and **reliable downlink** with a 3-stage application-level ACK loop: **persist locally before sending → persist on the server before returning `SERVER_ACK` → retry with bounded exponential backoff + jitter → persist on the receiver before returning `CLIENT_ACK`**, backed by **sequence-based incremental pull** on every reconnect.
 
@@ -209,4 +211,4 @@ In **Part 2**, we will break down **end-to-end idempotency and deduplication**�
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/why-your-im-app-still-loses-messages-over-tcp-and-how-to-build-a-3-stage-ack-loop-b6l) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

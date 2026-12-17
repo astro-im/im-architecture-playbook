@@ -1,6 +1,8 @@
-# IM Reliability 15: When a group chat outgrows the per-user inbox
+# When a group chat outgrows the per-user inbox
 
-![IM Reliability 15: When a group chat outgrows the per-user inbox](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![When a group chat outgrows the per-user inbox](./assets/cover-16x9.jpg)
 
 A room with 2,000 members can turn 100 messages per second into 200,000 inbox index inserts per second. Those are logical rows. Batching can reduce the number of database calls, but the rows still consume space and eventually have to reach the replicas. Before sizing the next shard, ask which of those 2,000 people will actually open the conversation.
 
@@ -22,4 +24,4 @@ The threshold is a tuning decision. Compare inbox writes per send with actual hi
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-15-when-a-group-chat-outgrows-the-per-user-inbox-cj5) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

@@ -1,6 +1,8 @@
-# IM Reliability 02: Why Retries Create Duplicate Chat Messages (And How to Build End-to-End IM Idempotency)
+# Why Retries Create Duplicate Chat Messages (And How to Build End-to-End IM Idempotency)
 
-![IM Reliability 02: Why Retries Create Duplicate Chat Messages (And How to Build End-to-End IM Idempotency)](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![Why Retries Create Duplicate Chat Messages (And How to Build End-to-End IM Idempotency)](./assets/cover-16x9.jpg)
 
 > **TL;DR:** The moment you add timeout retries (at-least-once delivery) to an instant messaging system, duplicate messages become mathematically inevitable. Eliminating duplicates requires **two independent lines of defense**: on the **uplink**, reuse an immutable `client_msg_id` paired with a **Redis dedup window + DB composite unique index** (always returning the original `SERVER_ACK`, never `409 Conflict`); on the **downlink**, enforce a local SQLite unique constraint with **`INSERT OR IGNORE`** so duplicate pushes never inflate unread counts or spawn twin chat bubbles.
 
@@ -104,4 +106,4 @@ In **Part 3**, we'll dissect **why client timestamps break chat ordering—and h
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/why-retries-create-duplicate-chat-messages-and-how-to-build-end-to-end-im-idempotency-21l4) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

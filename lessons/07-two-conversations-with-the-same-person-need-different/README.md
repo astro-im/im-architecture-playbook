@@ -1,6 +1,8 @@
-# IM Reliability 07: Two conversations with the same person need different histories
+# Two conversations with the same person need different histories
 
-![IM Reliability 07: Two conversations with the same person need different histories](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![Two conversations with the same person need different histories](./assets/cover-16x9.jpg)
 
 On a replacement phone, a user opens a chat with a colleague. Monday's discussion syncs from the cloud. Tuesday's messages belong to an encrypted session tied to the old device. Wednesday's messages sync again. A shared history cursor has a problem. Treating Tuesday as missing can trigger repeated fetches. Advancing past it makes those unreadable entries look like successfully recovered history.
 
@@ -22,4 +24,4 @@ An acceptance test can exercise both conversations in one sitting. Send one line
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-07-two-conversations-with-the-same-person-need-different-histories-32m7) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-07-two-conversations-with-the-same-person-need-different-histories-32m7) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

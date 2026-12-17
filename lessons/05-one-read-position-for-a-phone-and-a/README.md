@@ -1,6 +1,8 @@
-# IM Reliability 05: One read position for a phone and a desktop
+# One read position for a phone and a desktop
 
-![IM Reliability 05: One read position for a phone and a desktop](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![One read position for a phone and a desktop](./assets/cover-16x9.jpg)
 
 A user reads to message 120 on a laptop. A phone wakes up and sends the read position it recorded earlier, at message 113. If the server accepts reports in arrival order, seven messages reappear as unread. A counter has a different failure mode. Both devices can clear the same badge, and a retried subtraction can change a count twice for one reading session.
 
@@ -34,4 +36,4 @@ In the simple model where every sequence step represents one countable message, 
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-05-one-read-position-for-a-phone-and-a-desktop-45d8) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

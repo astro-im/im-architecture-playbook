@@ -1,8 +1,8 @@
-# IM Reliability 11: QR sign-in has two clients and one decision
+# QR sign-in has two clients and one decision
 
-![IM Reliability 11: QR sign-in has two clients and one decision](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
 
-![Architecture diagram](./assets/diagram-1.png)
+![QR sign-in has two clients and one decision](./assets/cover-16x9.jpg)
 
 A browser displays a login code. A phone scans it just before expiry. By the time the user reads the confirmation screen, the browser tab has gone to sleep. When it wakes up, what can it safely show? The answer belongs in a short-lived server record. Neither device has seen enough of the exchange to decide on its own.
 
@@ -12,7 +12,7 @@ Create a random challenge and bind it to the initiating browser. The QR image ca
 
 Confirmation checks that the same account owns the scan and that the challenge is still live. Approval, cancellation and expiry are terminal decisions. A late callback must leave the winning decision intact. The browser can ask for the current state when it returns to the foreground, even if it missed the original change notification.
 
-![QR login states and the boundary between anonymous and authenticated connections](配图/原理图.png)
+![QR login states and the boundary between anonymous and authenticated connections](./assets/diagram-1.png)
 
 ## Spend the approval once
 
@@ -26,4 +26,4 @@ Race two scans, let a scanned code expire and try confirming from the other acco
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-11-qr-sign-in-has-two-clients-and-one-decision-46bj) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-11-qr-sign-in-has-two-clients-and-one-decision-46bj) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

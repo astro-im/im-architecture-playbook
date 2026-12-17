@@ -1,8 +1,8 @@
-# IM Reliability 14: Reconnecting on a train takes more than a new socket
+# Reconnecting on a train takes more than a new socket
 
-![IM Reliability 14: Reconnecting on a train takes more than a new socket](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
 
-![Architecture diagram](./assets/diagram-1.png)
+![Reconnecting on a train takes more than a new socket](./assets/cover-16x9.jpg)
 
 A passenger taps Send just as the train enters a tunnel. The message stays pending. Other people send replies while the phone has no data path. At the next station, the network returns and the app opens a socket. Two questions are still open. Did the server accept the passenger's original message? Which replies have yet to reach local storage?
 
@@ -12,7 +12,7 @@ The operating system can tell the SDK when an interface disappears or returns. S
 
 When a shared gateway recovers, thousands of devices can notice at once. For retry number *n*, draw a delay uniformly between zero and the smaller of the configured cap and the exponentially increasing delay for that attempt. Full jitter spreads the work even when every client started its backoff at the same instant. A TCP open alone is a poor time to reset the failure count. A gateway can accept sockets while authentication is still unavailable.
 
-![Network recovery, reconnect backoff and incremental chat synchronization](配图/原理图.png)
+![Network recovery, reconnect backoff and incremental chat synchronization](./assets/diagram-1.png)
 
 ## Reattach the account and reconcile both directions
 
@@ -26,4 +26,4 @@ Have the server accept a test message, then interrupt delivery of its acknowledg
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-14-reconnecting-on-a-train-takes-more-than-a-new-socket-4fge) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

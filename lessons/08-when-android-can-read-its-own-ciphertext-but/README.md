@@ -1,6 +1,8 @@
-# IM Reliability 08: When Android can read its own ciphertext but iOS cannot
+# When Android can read its own ciphertext but iOS cannot
 
-![IM Reliability 08: When Android can read its own ciphertext but iOS cannot](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![When Android can read its own ciphertext but iOS cannot](./assets/cover-16x9.jpg)
 
 A Kotlin sender encrypts a message and immediately decrypts it in a unit test. A Swift recipient rejects the identical envelope. A local round trip only establishes that one adapter agrees with itself. AES-256-GCM defines an authenticated encryption operation. The application still has to specify how three runtimes represent its inputs and outputs.
 
@@ -24,4 +26,4 @@ Share a golden vector across Kotlin, Swift and C++ with synthetic inputs, expect
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-08-when-android-can-read-its-own-ciphertext-but-ios-cannot-30ee) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-08-when-android-can-read-its-own-ciphertext-but-ios-cannot-30ee) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

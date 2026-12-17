@@ -1,8 +1,8 @@
-# IM Reliability 12: A heartbeat that can tell when a mobile chat session has gone quiet
+# A heartbeat that can tell when a mobile chat session has gone quiet
 
-![IM Reliability 12: A heartbeat that can tell when a mobile chat session has gone quiet](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
 
-![Architecture diagram](./assets/diagram-1.png)
+![A heartbeat that can tell when a mobile chat session has gone quiet](./assets/cover-16x9.jpg)
 
 A phone can have signal bars, an open socket and a chat screen that hasn't received a message in five minutes. A gateway behind a terminating proxy may even have successful TCP keepalive probes during that entire interval. Those probes cover the TCP connection to the proxy. The path through to the handset and the scheduling of the chat process are separate questions.
 
@@ -12,7 +12,7 @@ On an idle connection, send a small application PING with a sequence number. Hav
 
 Ordinary traffic can postpone an idle probe. This matters during an active conversation, when waking the radio just to send another packet buys little. Keep the idle timer separate from the deadline for an outstanding probe. A successful local write says the local stack accepted bytes. If writes continue while the return path goes quiet, the client still needs evidence from the far end.
 
-![Mobile heartbeat exchange and gateway cleanup](配图/原理图.png)
+![Mobile heartbeat exchange and gateway cleanup](./assets/diagram-1.png)
 
 ## Make both sides able to retire a connection
 
@@ -26,4 +26,4 @@ Exercise an idle handoff while the client and gateway record probe sequence, con
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-12-a-heartbeat-that-can-tell-when-a-mobile-chat-session-has-gone-quiet-3358) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-12-a-heartbeat-that-can-tell-when-a-mobile-chat-session-has-gone-quiet-3358) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

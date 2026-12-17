@@ -1,6 +1,8 @@
-# IM Reliability 04: A chat client received message 103. Where are 101 and 102?
+# A chat client received message 103. Where are 101 and 102?
 
-![IM Reliability 04: A chat client received message 103. Where are 101 and 102?](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![A chat client received message 103. Where are 101 and 102?](./assets/cover-16x9.jpg)
 
 A phone has messages 1 through 100 on disk. Its connection drops. When it reconnects, the first live message it receives is 103. The message belongs in the chat immediately. But if the client saves 103 as its history cursor, the next request for “everything after 103” will skip 101 and 102. The client can stay connected for the rest of the day and still show an incomplete conversation.
 
@@ -26,4 +28,4 @@ Open the conversation with the 100, 103 pattern and deliver the missing records 
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-04-a-chat-client-received-message-103-where-are-101-and-102-2424) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

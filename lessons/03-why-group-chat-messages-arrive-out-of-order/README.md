@@ -1,6 +1,8 @@
-# IM Reliability 03: Why Group Chat Messages Arrive Out of Order: Per-Conversation Monotonic `seq` and the Multi-Device Clock Trap
+# Why Group Chat Messages Arrive Out of Order: Per-Conversation Monotonic `seq` and the Multi-Device Clock Trap
 
-![IM Reliability 03: Why Group Chat Messages Arrive Out of Order: Per-Conversation Monotonic `seq` and the Multi-Device Clock Trap](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![Why Group Chat Messages Arrive Out of Order: Per-Conversation Monotonic `seq` and the Multi-Device Clock Trap](./assets/cover-16x9.jpg)
 
 > **TL;DR**: Client local clocks, cluster server timestamps, and even Snowflake IDs cannot guarantee strict message ordering or gap detection in an instant messaging system. Production IM architectures assign a **contiguous, strictly monotonic logical sequence number (`seq`) scoped to each conversation (`conv_id`)**. The server allocates `seq` serially per conversation, clients always sort exclusively by `seq`, and timestamps are reserved strictly for UI display.
 
@@ -61,4 +63,4 @@ LIMIT 50;
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/why-group-chat-messages-arrive-out-of-order-per-conversation-monotonic-seq-and-the-multi-device-30m2) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

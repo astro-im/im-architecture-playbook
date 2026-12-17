@@ -1,6 +1,8 @@
-# IM Reliability 10: Who writes the lock-screen preview of an encrypted message?
+# Who writes the lock-screen preview of an encrypted message?
 
-![IM Reliability 10: Who writes the lock-screen preview of an encrypted message?](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![Who writes the lock-screen preview of an encrypted message?](./assets/cover-16x9.jpg)
 
 A phone lights up on a conference table with the first line of a confidential message. Two choices determined who could read that line. One was where the preview was composed. The other was whether a locked device was allowed to display it. End-to-end encryption of the chat body settles neither choice by itself.
 
@@ -22,4 +24,4 @@ A successful decryption still leaves the display decision. Offer a generic alert
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-10-who-writes-the-lock-screen-preview-of-an-encrypted-message-50m8) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-10-who-writes-the-lock-screen-preview-of-an-encrypted-message-50m8) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

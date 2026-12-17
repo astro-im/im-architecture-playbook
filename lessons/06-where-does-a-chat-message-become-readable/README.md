@@ -1,6 +1,8 @@
-# IM Reliability 06: Where does a chat message become readable?
+# Where does a chat message become readable?
 
-![IM Reliability 06: Where does a chat message become readable?](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![Where does a chat message become readable?](./assets/cover-16x9.jpg)
 
 Alice sends Bob a message while his phone is offline. Their messaging service uses TLS 1.3 and encrypts its database volumes. Could someone with access to the running delivery service read the message? Follow it to the gateway. TLS ends there. If the client sent readable text inside that connection, the application can read it before writing anything to disk. Disk encryption leaves that application permission intact.
 
@@ -22,4 +24,4 @@ Delivery order complicates erasure. If message five arrives before four, a recei
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-06-where-does-a-chat-message-become-readable-tls-vs-e2ee-3nm7) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

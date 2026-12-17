@@ -1,6 +1,8 @@
-# IM Reliability 09: Resuming an encrypted video at the right byte
+# Resuming an encrypted video at the right byte
 
-![IM Reliability 09: Resuming an encrypted video at the right byte](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
+
+![Resuming an encrypted video at the right byte](./assets/cover-16x9.jpg)
 
 A 500 MB video upload loses its connection at 70 percent. The recipient later wants to seek halfway through the clip. With a single AES-GCM tag covering the whole object, even a successful HTTP range request leaves the player unable to authenticate the selected bytes on their own. Changing the unit of authentication gives the upload queue and the player a common unit of work.
 
@@ -22,4 +24,4 @@ For playback, translate the requested plaintext offset to a chunk index. Fetch t
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-09-resuming-an-encrypted-video-at-the-right-byte-5f31) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-09-resuming-an-encrypted-video-at-the-right-byte-5f31) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)

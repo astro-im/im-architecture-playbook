@@ -1,8 +1,8 @@
-# IM Reliability 13: Which address should a chat gateway use behind a proxy?
+# Which address should a chat gateway use behind a proxy?
 
-![IM Reliability 13: Which address should a chat gateway use behind a proxy?](./assets/cover-16x9.jpg)
+> **English** | [简体中文](./README.zh-CN.md) · [← Back to Course Index](../../README.md)
 
-![Architecture diagram](./assets/diagram-1.png)
+![Which address should a chat gateway use behind a proxy?](./assets/cover-16x9.jpg)
 
 A per-IP connection limit works in staging. After traffic moves behind a reverse proxy, the first busy morning puts an entire office over quota. Look at the socket peer before changing the threshold. If most connections now arrive from the same proxy, the gateway may have put the whole service in one bucket.
 
@@ -12,7 +12,7 @@ In a deployment where Cloudflare accepts a browser connection and Caddy forwards
 
 Have the trusted edge set the canonical address and define how each subsequent proxy preserves or replaces it. For a forwarded chain, start with the socket peer and walk back only through hops your configuration trusts. A value far to the left carries no authority merely because it looks like a public IP. Cover IPv4 and IPv6 in the trust configuration. The result usually identifies an egress address shared by an office, carrier or VPN. It makes a poor stand-in for account identity.
 
-![Trusted address propagation on WebSocket and native TCP paths](配图/原理图.png)
+![Trusted address propagation on WebSocket and native TCP paths](./assets/diagram-1.png)
 
 ## Give the native TCP listener its own contract
 
@@ -24,4 +24,4 @@ Use a controlled client with a known egress address. Record the socket peer, the
 
 ---
 
-> Originally published by the **AstroIM** engineering team · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Back to Course Index](../../README.md)
+> Originally published by the **AstroIM** engineering team · [Read on DEV.to](https://dev.to/astroim/im-reliability-13-which-address-should-a-chat-gateway-use-behind-a-proxy-2bg0) · [简体中文版](./README.zh-CN.md) · [AstroIM Architecture & Docs](https://astro-talk.org/) · [Course Index](../../README.md)
