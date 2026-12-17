@@ -167,5 +167,17 @@
       "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/14-reconnecting-on-a-train-takes-more-than-a/assets/diagram-1.png"
     ],
     "devto_url": ""
+  },
+  "15": {
+    "ep": 15,
+    "slug": "15-when-a-group-chat-outgrows-the-per-user",
+    "title": "IM Reliability 15: When a group chat outgrows the per-user inbox",
+    "series": "Series 04 · High-Concurrency & Storage Architecture",
+    "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/15-when-a-group-chat-outgrows-the-per-user/README.md",
+    "cover_url": "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/15-when-a-group-chat-outgrows-the-per-user/assets/cover-16x9.jpg",
+    "diagram_urls": [
+      "https://raw.githubusercontent.com/astro-im/im-architecture-playbook/main/lessons/15-when-a-group-chat-outgrows-the-per-user/assets/diagram-1.png"
+    ],
+    "devto_url": ""
   }
 }

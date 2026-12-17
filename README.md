@@ -38,6 +38,12 @@ Production-grade Instant Messaging (IM) engineering deep-dives — covering reli
 | 13 | [IM Reliability 13: Which address should a chat gateway use behind a proxy?](./lessons/13-which-address-should-a-chat-gateway-use-behind/README.md) | 1 | — |
 | 14 | [IM Reliability 14: Reconnecting on a train takes more than a new socket](./lessons/14-reconnecting-on-a-train-takes-more-than-a/README.md) | 1 | — |
 
+### Series 04 · High-Concurrency & Storage Architecture
+
+| # | Lesson | Diagrams | DEV.to |
+| :---: | :--- | :---: | :---: |
+| 15 | [IM Reliability 15: When a group chat outgrows the per-user inbox](./lessons/15-when-a-group-chat-outgrows-the-per-user/README.md) | 1 | — |
+
 ---
 
 ## About AstroIM
