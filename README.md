@@ -13,22 +13,22 @@ A complete, bilingual (**English + 简体中文**) production-grade Instant Mess
 
 | Series | Topic | Lessons |
 | :---: | :--- | :---: |
-| 01 | [Series 01 · Reliable Messaging Engineering](#series-01-reliable-messaging-engineering) | 5 |
-| 02 | [Series 02 · IM System Architecture Overview](#series-02-im-system-architecture-overview) | 6 |
-| 03 | [Series 03 · Access Layer & Transport Protocols](#series-03-access-layer-transport-protocols) | 20 |
-| 04 | [Series 04 · Message Write Engine & Delivery](#series-04-message-write-engine-delivery) | 9 |
-| 05 | [Series 05 · Data & Storage Architecture](#series-05-data-storage-architecture) | 9 |
-| 06 | [Series 06 · Cluster Routing & Service Governance](#series-06-cluster-routing-service-governance) | 11 |
-| 07 | [Series 07 · Production Architecture: Capacity, Fault Isolation & Recovery](#series-07-production-architecture-capacity-fault-isolation-recovery) | 15 |
-| 08 | [Series 08 · Conversations & Multi-Device Sync](#series-08-conversations-multi-device-sync) | 10 |
-| 09 | [Series 09 · Cross-Platform SDK Architecture & Integration](#series-09-cross-platform-sdk-architecture-integration) | 13 |
-| 10 | [Series 10 · End-to-End Encryption (E2EE) & Key Lifecycle](#series-10-end-to-end-encryption-e2ee-key-lifecycle) | 7 |
-| 11 | [Series 11 · Notification Center & Offline Push](#series-11-notification-center-offline-push) | 7 |
-| 12 | [Series 12 · Identity, Privacy & Content Governance](#series-12-identity-privacy-content-governance) | 13 |
-| 13 | [Series 13 · Groups, Communities & Channels](#series-13-groups-communities-channels) | 13 |
-| 14 | [Series 14 · Rich Media & Real-Time Audio/Video](#series-14-rich-media-real-time-audiovideo) | 10 |
-| 15 | [Series 15 · AI Chat Assistant Architecture](#series-15-ai-chat-assistant-architecture) | 10 |
-| 16 | [Series 16 · Self-Hosting, Multi-Tenancy & Commercial Delivery](#series-16-self-hosting-multi-tenancy-commercial-delivery) | 10 |
+| 01 | [Series 01 · Reliable Messaging Engineering](#series-01--reliable-messaging-engineering) | 5 |
+| 02 | [Series 02 · IM System Architecture Overview](#series-02--im-system-architecture-overview) | 6 |
+| 03 | [Series 03 · Access Layer & Transport Protocols](#series-03--access-layer--transport-protocols) | 20 |
+| 04 | [Series 04 · Message Write Engine & Delivery](#series-04--message-write-engine--delivery) | 9 |
+| 05 | [Series 05 · Data & Storage Architecture](#series-05--data--storage-architecture) | 9 |
+| 06 | [Series 06 · Cluster Routing & Service Governance](#series-06--cluster-routing--service-governance) | 11 |
+| 07 | [Series 07 · Production Architecture: Capacity, Fault Isolation & Recovery](#series-07--production-architecture-capacity-fault-isolation--recovery) | 15 |
+| 08 | [Series 08 · Conversations & Multi-Device Sync](#series-08--conversations--multi-device-sync) | 10 |
+| 09 | [Series 09 · Cross-Platform SDK Architecture & Integration](#series-09--cross-platform-sdk-architecture--integration) | 13 |
+| 10 | [Series 10 · End-to-End Encryption (E2EE) & Key Lifecycle](#series-10--end-to-end-encryption-e2ee--key-lifecycle) | 7 |
+| 11 | [Series 11 · Notification Center & Offline Push](#series-11--notification-center--offline-push) | 7 |
+| 12 | [Series 12 · Identity, Privacy & Content Governance](#series-12--identity-privacy--content-governance) | 13 |
+| 13 | [Series 13 · Groups, Communities & Channels](#series-13--groups-communities--channels) | 13 |
+| 14 | [Series 14 · Rich Media & Real-Time Audio/Video](#series-14--rich-media--real-time-audiovideo) | 10 |
+| 15 | [Series 15 · AI Chat Assistant Architecture](#series-15--ai-chat-assistant-architecture) | 10 |
+| 16 | [Series 16 · Self-Hosting, Multi-Tenancy & Commercial Delivery](#series-16--self-hosting-multi-tenancy--commercial-delivery) | 10 |
 
 ---
 
