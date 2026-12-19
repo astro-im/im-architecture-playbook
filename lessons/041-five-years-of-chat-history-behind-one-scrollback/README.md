@@ -4,17 +4,19 @@
 
 ![聊天记录存 5 年：冷热数据分层、分库分表与历史漫游查询优化](./assets/cover-16x9.jpg)
 
-> **TL;DR**：百亿级 5 年 IM 历史消息全放 SSD 数据库，成本与 B+Tree 性能都会双双崩盘。工业级落地方案是：**以 `conv_id` 为分片键 + `(conv_id, seq)` 聚簇索引保证单会话顺序 I/O**；按 **热（0~30天 SSD）/ 温（1月~1年 高压缩列存或 RocksDB）/ 冷（1~5年 对象存储 Parquet + 稀疏索引）** 三级分层降本 80%+；查询侧严禁 `OFFSET`，采用 **游标分页（`seq < cursor`）+ 透明瀑布流跨层回捞**。
+> **TL;DR**：日均 5000 万条、每条含索引 1KB，5 年约 912 亿条、90 TB，3 副本约 270 TB。匀速写入时一年以上约占 80% 字节，这是空间占比，不是降本 80%。设计上按热（0~30 天，按月分表）/ 温（31 天~1 年）/ 冷（1~5 年对象存储）划层，并用「95% 读取落在最近 30 天」做假设。查询用 `seq < cursor`。普通拉取目前是 PostgreSQL，热读在本地内存和 Redis；温层和冷层是 5 年保留设计，不是现网已经如此。
 
 ---
 
 ## 一、 存储容量账本：为什么单靠 MySQL 扛不住 5 年？
 
-以日均 5000 万条消息、单条（含索引与冗余）1KB 估算：
-* 1 年原始增量 ≈ 18 TB；
-* 5 年累计数据 ≈ **90 TB**（3 副本 + 索引膨胀后超过 **300 TB**）。
+以日均 5000 万条、单条含索引 1KB 估算：
+* 5 年约 **912 亿条**、**90 TB**；
+* 3 副本约 **270 TB**。1KB 已含索引，不再把索引膨胀再加一次。
 
-而真实 IM 业务的历史查询分布极度倾斜：**95% 的漫游请求落在最近 30 天内，1 年以上数据的查询占比不足 0.5%**。将全部历史数据存放在高性能 SSD 关系型数据库中，既浪费巨额硬件成本，又会导致 Buffer Pool 命中率骤降。
+匀速写入时，最近 30 天约 1.6% 字节，第 31 天到满 1 年约 18%，一年以上约 **80%**。80% 是空间占比。
+
+划层用的读取假设是：约 **95%** 落在最近 30 天，约 **4.5%** 落在一个月到一年，一年以上不到 **0.5%**。这不是某次线上统计。全放 SSD 时，旧数据会挤占 Buffer Pool。普通消息拉取目前走 PostgreSQL，热读在本地内存和 Redis。下文温层、冷层和按月分表是 5 年保留设计。
 
 ![5 年聊天记录存储架构：冷热分层 + 分库分表 + 漫游查询](./assets/diagram-1.png)
 
@@ -39,7 +41,7 @@ CREATE TABLE im_msg_202604_07 (
   msg_type    SMALLINT NOT NULL,
   payload     MEDIUMBLOB NOT NULL,     -- Zstd 压缩 Protobuf
   created_at  BIGINT NOT NULL,
-  PRIMARY KEY (conv_id, seq),          -- 聚簇索引：同一会话物理连续存储
+  PRIMARY KEY (conv_id, seq),          -- 聚簇：同一会话在叶子页上按 seq 相邻
   UNIQUE KEY uk_msg_id (msg_id)
 ) ENGINE=InnoDB ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=8;
 ```
@@ -50,11 +52,13 @@ CREATE TABLE im_msg_202604_07 (
 
 ## 三、 热、温、冷三级分层架构详解
 
-| 分层 | 数据周期 | 推荐存储引擎 | 典型 P99 延迟 | 压缩率 / 成本 |
+| 分层 | 数据周期 | 介质 | 延迟目标 | 字节占比（匀速） |
 | :--- | :--- | :--- | :--- | :--- |
-| **Hot（热层）** | 最近 30 天 | Redis（最近 200 条）+ NVMe SSD MySQL/TiDB | `< 5ms` | 1x 基准 |
-| **Warm（温层）** | 1 个月 ~ 1 年 | HBase / RocksDB / TiKV（Zstd 高压缩） | `15~30ms` | 成本降 ~60% |
-| **Cold（冷层）** | 1 年 ~ 5 年 | S3 / OSS（Parquet / 自研块归档）+ 稀疏索引表 | `150~400ms` | 成本降 **90%+** |
+| **Hot** | 0 ~ 30 天 | Redis 最近 200 条 + 按月 NVMe 分表 | 热路径按 `< 5ms` 来做 | 约 1.6% |
+| **Warm** | 31 天 ~ 1 年 | 压缩后的 LSM（RocksDB / TiKV 这一类） | 按 `15~30ms` 来做 | 约 18% |
+| **Cold** | 1 ~ 5 年 | 对象存储不可变块 + 稀疏索引 | 一次 Range 读按 `100~500ms` 来做 | 约 80% |
+
+延迟是设计目标，不是实测 P99。冷层能省多少，取决于对象存储和 SSD 的单价比。
 
 ### 冷层稀疏索引表设计
 归档 Worker 将满 1 年的数据按 `(shard_id, month)` 排序打包为不可变归档块上传至 OSS，并在元数据表记录稀疏索引：
@@ -99,7 +103,8 @@ func (s *HistoryService) QueryHistory(ctx context.Context, convID string, cursor
     var result []*Message
     cur := cursorSeq
 
-    // 1. 优先查 Redis 热缓存 -> 2. 热层 DB -> 3. 温层 -> 4. 冷层 OSS Range Read
+    // FetchBefore 必须按 seq 降序返回。空结果不移动游标；短页用最老一条的 seq 接着问下一层。
+    // 热层若跨月，先在同一分片上从新月表查到旧月表，再把游标交给温层。
     for _, tier := range []StorageTier{s.redisTier, s.hotDBTier, s.warmTier, s.coldOSSTier} {
         if len(result) >= limit || cur <= clearSeq {
             break

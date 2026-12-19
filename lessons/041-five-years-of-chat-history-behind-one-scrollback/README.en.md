@@ -6,7 +6,7 @@
 
 A user opens a conversation on a new phone and scrolls back three years. The client knows the conversation and the oldest message on screen. Those two values are enough to request the preceding page, even if that page now lives in an archive.
 
-Consider a capacity model of 50 million messages per day at roughly 1 KB each. Five years adds up to about 90 TB before replication. Three copies and additional index overhead can take the model above 300 TB. The design assumes about 95% of history reads fall within the most recent month and fewer than 0.5% reach back beyond a year. Those figures motivate the proposed tier boundaries. A deployment needs its own read-age distribution and storage costs to price them.
+Consider a capacity model of 50 million messages per day at roughly 1 KB each, index included. Five years is about 91 billion messages and 90 TB before replication, or about 270 TB with three copies. Do not add index bloat a second time. If volume is flat, the newest 30 days are about 1.6% of bytes, the rest of the first year about 18%, and anything older than a year about 80%. That 80% is a space share. A cost cut still depends on the price of each tier. The design assumes about 95% of history reads fall within the most recent 30 days, about 4.5% fall between one month and one year, and fewer than 0.5% reach back beyond a year. Those figures only motivate the proposed boundaries. A deployment needs its own read-age distribution and storage prices.
 
 ## Keep one conversation together
 
