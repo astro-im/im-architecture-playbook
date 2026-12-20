@@ -12,7 +12,7 @@ Hash the conversation ID onto a consistent hash ring at each gateway. Virtual no
 
 ![Conversation routing from the gateway to the owning actor](./assets-en/diagram-1.png)
 
-The owner loads the highest durable sequence on activation. It can assign 101 through 115 to fifteen waiting messages and commit them as one batch. The example implementation takes up to 32 already queued items per batch. Waiting to fill a batch during quiet periods would penalize the first sender. After the commit, acknowledge and hand off messages in sequence. If the write fails with an uncertain outcome, reconcile the durable position before allocating again. An idle timeout, ten minutes in the example, lets quiet rooms release their actors.
+The owner loads the highest committed sequence from conversation metadata on activation. A monthly message table is the wrong place for `SELECT MAX(seq)`. It can assign 101 through 115 when fifteen messages are already waiting, then commit them as one batch. The example drains at most 32 queued items and does not wait to fill a batch. At 200 messages a second, about two arrive in 10 milliseconds, so fifteen means the mailbox was already about 75 milliseconds behind. Waiting to fill a batch during quiet periods would penalize the first sender. After the commit, acknowledge and hand off messages in sequence. If the write fails with an uncertain outcome, reconcile the durable position before allocating again. An idle timeout, ten minutes in the example, lets quiet rooms release their actors.
 
 ## Change owners without creating a second writer
 
