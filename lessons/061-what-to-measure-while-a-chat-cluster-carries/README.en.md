@@ -16,7 +16,7 @@ Next, look at actor mailbox depth and consumer lag. A widening gap between write
 
 ## Give the connections different jobs
 
-One illustrative mix has 80% of clients maintaining idle connections, 15% exchanging direct or small-group messages, and 5% active in a few large rooms. These proportions describe a test design. Choose the actual mix from the traffic you want to support. Idle clients exercise memory, sockets and heartbeats. A small group of prolific senders in a popular room can consume much of the outbound bandwidth.
+One illustrative mix has 80% of clients maintaining idle connections, 15% exchanging direct or small-group messages, and 5% active in a few large rooms. These proportions describe a test design. Choose the actual mix from the traffic you want to support. Idle clients exercise memory, sockets and heartbeats. If one socket costs 16 KB, 500,000 connections are about 8 GB. A 12–20 KB range puts that same count between about 6 GB and 10 GB, so measure resident memory before setting an alarm. A small group of prolific senders in a popular room can consume much of the outbound bandwidth. A slow percentile is a share of requests, not a share of daily users.
 
 Check the load generators' available ports and file descriptors as well as the gateway's. A flat connection curve means little until you know which end stopped opening sockets.
 
