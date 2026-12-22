@@ -271,7 +271,7 @@
 
 | 编号 | 中文原版 | English | 原理图 |
 | :---: | :--- | :---: | :---: |
-| 159 | [公司要做私有化 IM：从零自研、买大厂云服务，还是独立部署？算一笔真实成本账](./lessons/159-what-does-it-cost-to-own-an-im/README.md) | [EN](./lessons/159-what-does-it-cost-to-own-an-im/README.en.md) | 2 |
+| 159 | [公司要做私有化 IM：从零自研、买大厂云服务，还是独立部署？算一笔示例成本账](./lessons/159-what-does-it-cost-to-own-an-im/README.md) | [EN](./lessons/159-what-does-it-cost-to-own-an-im/README.en.md) | 2 |
 | 160 | [政企与金融内网 IM 部署清单：数据不出内网、审计留痕与国密/加密合规](./lessons/160-an-acceptance-test-for-messaging-on-an-isolated/README.md) | [EN](./lessons/160-an-acceptance-test-for-messaging-on-an-isolated/README.en.md) | 2 |
 | 161 | [IM / 社交类 App 中国大陆上架合规踩坑：备案、隐私清单、举报注销闭环实录](./lessons/161-testing-a-chat-app-before-a-mainland-china/README.md) | [EN](./lessons/161-testing-a-chat-app-before-a-mainland-china/README.en.md) | 2 |
 | 162 | [私有化软件交付给客户，怎么防破解和超额使用？离线 License、SKU 与字节码保护](./lessons/162-what-an-offline-license-can-tell-a-self/README.md) | [EN](./lessons/162-what-an-offline-license-can-tell-a-self/README.en.md) | 2 |

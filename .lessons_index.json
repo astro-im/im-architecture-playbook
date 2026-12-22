@@ -3563,7 +3563,7 @@
     "series": "Series 16 · Self-Hosting, Multi-Tenancy & Commercial Delivery",
     "slug": "159-what-does-it-cost-to-own-an-im",
     "source_dir": "20-私有化IM自研云服务独立部署成本账",
-    "zh_title": "公司要做私有化 IM：从零自研、买大厂云服务，还是独立部署？算一笔真实成本账",
+    "zh_title": "公司要做私有化 IM：从零自研、买大厂云服务，还是独立部署？算一笔示例成本账",
     "title": "What does it cost to own an IM service for three years?",
     "zh_github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/159-what-does-it-cost-to-own-an-im/README.md",
     "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/159-what-does-it-cost-to-own-an-im/README.en.md",
