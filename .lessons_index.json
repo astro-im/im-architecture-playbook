@@ -3586,7 +3586,7 @@
     "series": "Series 16 · Self-Hosting, Multi-Tenancy & Commercial Delivery",
     "slug": "160-an-acceptance-test-for-messaging-on-an-isolated",
     "source_dir": "21-政企内网IM部署与审计合规",
-    "zh_title": "政企与金融内网 IM 部署清单：数据不出内网、审计留痕与国密/加密合规",
+    "zh_title": "政企与金融内网 IM 部署清单：数据不出内网、审计留痕与加密项怎么验收",
     "title": "An acceptance test for messaging on an isolated network",
     "zh_github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/160-an-acceptance-test-for-messaging-on-an-isolated/README.md",
     "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/160-an-acceptance-test-for-messaging-on-an-isolated/README.en.md",
