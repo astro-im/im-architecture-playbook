@@ -1917,7 +1917,7 @@
     "series": "Series 09 · Cross-Platform SDK Architecture & Integration",
     "slug": "086-one-reconnect-bug-four-chat-sdks",
     "source_dir": "22-C++内核统一多端SDK架构",
-    "zh_title": "为什么很多 IM 团队死在多端 SDK 维护上？C++ 内核统一 Web/Flutter/移动端",
+    "zh_title": "为什么很多 IM 团队耗在多端 SDK 维护上？跨端语义对齐与内核边界",
     "title": "One reconnect bug, four chat SDKs",
     "zh_github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/086-one-reconnect-bug-four-chat-sdks/README.md",
     "github_url": "https://github.com/astro-im/im-architecture-playbook/blob/main/lessons/086-one-reconnect-bug-four-chat-sdks/README.en.md",

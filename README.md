@@ -163,7 +163,7 @@
 
 | 编号 | 中文原版 | English | 原理图 |
 | :---: | :--- | :---: | :---: |
-| 086 | [为什么很多 IM 团队死在多端 SDK 维护上？C++ 内核统一 Web/Flutter/移动端](./lessons/086-one-reconnect-bug-four-chat-sdks/README.md) | [EN](./lessons/086-one-reconnect-bug-four-chat-sdks/README.en.md) | 2 |
+| 086 | [为什么很多 IM 团队耗在多端 SDK 维护上？跨端语义对齐与内核边界](./lessons/086-one-reconnect-bug-four-chat-sdks/README.md) | [EN](./lessons/086-one-reconnect-bug-four-chat-sdks/README.en.md) | 2 |
 | 087 | [群里每秒刷 50 条消息界面就卡死？IM 客户端“运行时数据流 + 页面投影”架构](./lessons/087-why-does-another-chat-s-traffic-slow-down/README.md) | [EN](./lessons/087-why-does-another-chat-s-traffic-slow-down/README.en.md) | 2 |
 | 088 | [换套 UI 不用重写 IM 逻辑：SDK 核心层、运行时分层与会话列表衍生计算](./lessons/088-an-unread-badge-you-can-keep-when-you/README.md) | [EN](./lessons/088-an-unread-badge-you-can-keep-when-you/README.en.md) | 2 |
 | 089 | [Android 重连回调把线程栈打爆了？C++ IM SDK 栈溢出事故定位与根治复盘](./lessons/089-the-android-reconnect-crash-hiding-in-a-completion/README.md) | [EN](./lessons/089-the-android-reconnect-crash-hiding-in-a-completion/README.en.md) | 2 |
